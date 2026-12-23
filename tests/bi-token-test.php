@@ -30,6 +30,7 @@ class WP_REST_Request implements ArrayAccess {
 }
 class GSM_Auth { static function require_manage(){ return true; } }
 class GSM_Audit { static function log(...$a){ $GLOBALS['audit'][]=$a; } }
+class GSM_Security { static function str($v){ return is_scalar($v) ? (string) $v : ''; } }
 class FakeDB { public $prefix='wp_'; function get_var($q){ return 5; } function get_results($q,$o=null){ return []; } function prepare($q,...$a){ return $q; } }
 $GLOBALS['wpdb'] = new FakeDB();
 class ExportReached extends Exception {}
