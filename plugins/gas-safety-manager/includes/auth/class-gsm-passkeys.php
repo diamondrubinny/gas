@@ -33,9 +33,26 @@ class GSM_Passkeys {
 	// ------------------------------------------------------------------
 
 	/**
+	 * Did the last verify() hold a challenge this server issued?
+	 *
+	 * @var bool
+	 */
+	public static $challenge_ok = false;
+
+	/**
+	 * How many passkeys a user has.
+	 *
+	 * @param int $uid User ID.
+	 * @return int
+	 */
+	public static function count_for( $uid ) {
+		return count( self::ids_for( $uid ) );
+	}
+
+	/**
 	 * Base64url encode.
 	 *
-	 * @param string $bin Binary.
+	 * @param string $bin Bytes.
 	 * @return string
 	 */
 	public static function b64u( $bin ) {
@@ -282,7 +299,7 @@ class GSM_Passkeys {
 	 */
 	public static function cose_to_pem( $k ) {
 		$bytes = function ( $v ) {
-			return is_array( $v ) && isset( $v['bytes'] ) ? $v['bytes'] : '';
+			return is_array( $v ) && isset( $v['bytes'] ) && is_string( $v['bytes'] ) ? $v['bytes'] : '';
 		};
 		$kty = isset( $k[1] ) ? $k[1] : 0;
 		$alg = isset( $k[3] ) ? $k[3] : 0;
@@ -487,7 +504,7 @@ class GSM_Passkeys {
 		} catch ( RuntimeException $e ) {
 			return $bad;
 		}
-		$ad_raw = is_array( $obj ) && isset( $obj['authData']['bytes'] ) ? $obj['authData']['bytes'] : '';
+		$ad_raw = is_array( $obj ) && isset( $obj['authData'] ) && is_array( $obj['authData'] ) && isset( $obj['authData']['bytes'] ) && is_string( $obj['authData']['bytes'] ) ? $obj['authData']['bytes'] : '';
 		$ad     = self::parse_auth_data( $ad_raw );
 		// User present (0x01) and user verified (0x04) are both required.
 		if ( ! $ad || 0x05 !== ( $ad['flags'] & 0x05 ) || empty( $ad['cred_id'] ) || empty( $ad['cose'] ) || ! is_array( $ad['cose'] ) ) {
@@ -533,7 +550,12 @@ class GSM_Passkeys {
 		if ( ! self::available() ) {
 			return $bad;
 		}
-		$challenge = self::take_challenge( isset( $in['token'] ) ? $in['token'] : '', 'get', 0 );
+		self::$challenge_ok = false;
+		$challenge          = self::take_challenge( isset( $in['token'] ) ? $in['token'] : '', 'get', 0 );
+		// Only a request that holds a challenge this server issued counts as
+		// a sign-in attempt (another site cannot read one, so it cannot make
+		// a visitor's browser run up the failure counter).
+		self::$challenge_ok = '' !== $challenge;
 		$cred_id   = self::b64u_dec( isset( $in['id'] ) ? $in['id'] : '' );
 		$cdj       = self::b64u_dec( isset( $in['clientDataJSON'] ) ? $in['clientDataJSON'] : '' );
 		$ad_raw    = self::b64u_dec( isset( $in['authenticatorData'] ) ? $in['authenticatorData'] : '' );

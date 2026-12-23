@@ -110,8 +110,8 @@ class GSM_Restore_Service {
 			self::table(),
 			array(
 				'created_at'  => current_time( 'mysql' ),
-				'created_by'  => substr( (string) $actor, 0, 255 ),
-				'label'       => substr( (string) $label, 0, 255 ),
+				'created_by'  => mb_substr( (string) $actor, 0, 255 ),
+				'label'       => mb_substr( (string) $label, 0, 255 ),
 				'kind'        => substr( (string) $kind, 0, 20 ),
 				'counts_json' => wp_json_encode( $counts ),
 				'payload'     => wp_json_encode( $snap ),
@@ -186,9 +186,14 @@ class GSM_Restore_Service {
 		global $wpdb;
 		$t = self::table();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} ORDER BY id DESC LIMIT 100000 OFFSET %d", max( 1, (int) $keep ) ) );
-		foreach ( (array) $ids as $id ) {
-			$wpdb->delete( $t, array( 'id' => (int) $id ), array( '%d' ) );
+		// Manual and automatic points are pruned separately: a nightly
+		// automatic snapshot must never push out a point someone made by hand.
+		foreach ( array( "kind = 'manual'", "kind <> 'manual'" ) as $where ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE {$where} ORDER BY id DESC LIMIT 100000 OFFSET %d", max( 1, (int) $keep ) ) );
+			foreach ( (array) $ids as $id ) {
+				$wpdb->delete( $t, array( 'id' => (int) $id ), array( '%d' ) );
+			}
 		}
 	}
 

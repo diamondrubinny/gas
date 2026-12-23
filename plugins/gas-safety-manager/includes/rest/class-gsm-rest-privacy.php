@@ -120,6 +120,10 @@ class GSM_REST_Privacy {
 		}
 		$pseudonym = 'משתמש נמחק #' . (int) $row['id'];
 		$res       = GSM_Privacy_Requests::process( $ids, true, $pseudonym );
+		if ( ! empty( $res['failed'] ) ) {
+			// Some rows could not be written: the request stays open.
+			return new WP_Error( 'gsm_pr_partial', sprintf( /* translators: %d: rows */ __( 'ב-%d רשומות ההחלפה נכשלה, ולכן הבקשה נשארת פתוחה. נסו שוב; אם זה חוזר, פנו למנהל המערכת.', 'gas-safety-manager' ), (int) $res['failed'] ), array( 'status' => 500 ) );
+		}
 
 		// Optionally delete the WordPress account (gas-app users only, never self/admins).
 		$body            = $req->get_json_params();

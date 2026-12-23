@@ -89,7 +89,7 @@ class GSM_REST_Restore {
 	 */
 	public function create_point( $req ) {
 		$body  = $req->get_json_params();
-		$label = ( is_array( $body ) && isset( $body['label'] ) ) ? sanitize_text_field( (string) $body['label'] ) : '';
+		$label = ( is_array( $body ) && isset( $body['label'] ) ) ? sanitize_text_field( GSM_Security::str( $body['label'] ) ) : '';
 		if ( '' === trim( $label ) ) {
 			$label = 'נקודת שחזור ' . current_time( 'Y-m-d H:i' );
 		}

@@ -50,9 +50,12 @@
   }
 
   function statusPill(status) {
+    // The stored value is an internal key; show the Hebrew label.
+    var labels = { active: 'פעיל', maintenance: 'בתחזוקה', faulty: 'תקול', inactive: 'לא פעיל' };
+    var key = String(status || '').toLowerCase();
     var cls = /תקול|פסול|faulty/i.test(status) ? 'danger' :
-      (/תחזוקה|maintenance/i.test(status) ? 'warn' : 'ok');
-    return '<span class="gs-pill gs-pill--' + cls + '">' + esc(status || 'לא ידוע') + '</span>';
+      (/תחזוקה|maintenance|לא פעיל|inactive/i.test(status) ? 'warn' : 'ok');
+    return '<span class="gs-pill gs-pill--' + cls + '">' + esc(labels[key] || status || 'לא ידוע') + '</span>';
   }
 
   function render(eq) {

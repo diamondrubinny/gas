@@ -79,8 +79,8 @@ class GSM_REST_Faults {
 		$result   = GSM_Faults_Service::list(
 			array(
 				'equipment_id' => (int) $req->get_param( 'equipment_id' ),
-				'status'       => (string) $req->get_param( 'status' ),
-				'priority'     => (string) $req->get_param( 'priority' ),
+				'status'       => GSM_Security::str( $req->get_param( 'status' ) ),
+				'priority'     => GSM_Security::str( $req->get_param( 'priority' ) ),
 				'limit'        => $per_page,
 				'offset'       => ( $page - 1 ) * $per_page,
 			)
@@ -217,7 +217,7 @@ class GSM_REST_Inspections {
 		$result   = GSM_Inspections_Service::list(
 			array(
 				'equipment_id' => (int) $req->get_param( 'equipment_id' ),
-				'type'         => (string) $req->get_param( 'type' ),
+				'type'         => GSM_Security::str( $req->get_param( 'type' ) ),
 				'limit'        => $per_page,
 				'offset'       => ( $page - 1 ) * $per_page,
 			)
@@ -253,7 +253,7 @@ class GSM_REST_Inspections {
 		// Enforce the role ↔ inspection-type rule: אחמ"ת files quarterly, a lab
 		// manager / PI files monthly, a manager may file either. (adhoc is
 		// allowed for anyone who can inspect at all.)
-		$type = isset( $input['type'] ) && '' !== $input['type'] ? (string) $input['type'] : 'adhoc';
+		$type = isset( $input['type'] ) && '' !== $input['type'] ? GSM_Security::str( $input['type'] ) : 'adhoc';
 		if ( ! GSM_Auth::can_inspect_type( $type ) ) {
 			return new WP_Error(
 				'gsm_inspect_role',

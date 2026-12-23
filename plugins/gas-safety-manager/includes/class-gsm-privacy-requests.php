@@ -53,7 +53,10 @@ class GSM_Privacy_Requests {
 			array( 'qr_issuance', 'pi_name', 'text', 'הנפקות QR — חוקר' ),
 			array( 'qr_issuance', 'note', 'text', 'הנפקות QR — הערה' ),
 			array( 'attachments', 'uploaded_by', 'text', 'צרופות — הועלה על ידי' ),
+			array( 'attachments', 'orig_name', 'text', 'צרופות — שם הקובץ המקורי' ),
 			array( 'comm_log', 'recipient', 'text', 'יומן שליחות — נמען' ),
+			array( 'comm_log', 'subject', 'text', 'יומן שליחות — נושא' ),
+			array( 'comm_log', 'ref', 'text', 'יומן שליחות — הפניה' ),
 			array( 'audit', 'actor', 'text', 'יומן בקרה — מבצע' ),
 			array( 'audit', 'item_name', 'text', 'יומן בקרה — פריט' ),
 			array( 'audit', 'summary', 'text', 'יומן בקרה — פירוט' ),
@@ -141,7 +144,7 @@ class GSM_Privacy_Requests {
 	 * @param string[] $ids Identifiers.
 	 * @return string
 	 */
-	public static function pattern( $ids ) {
+	public static function pattern( $ids, $prefixed = false ) {
 		$alts = array();
 		foreach ( $ids as $s ) {
 			$q = preg_quote( $s, '/' );
@@ -154,7 +157,15 @@ class GSM_Privacy_Requests {
 				return strlen( $b ) - strlen( $a ); // Longest first ("Dana Levi" before "Dana").
 			}
 		);
-		return '/(?<![\p{L}\p{N}@._-])(?:' . implode( '|', $alts ) . ')(?![\p{L}\p{N}@-]|\.[\p{L}\p{N}])/iu';
+		$tail = '(?![\p{L}\p{N}@-]|\.[\p{L}\p{N}])/iu';
+		if ( $prefixed ) {
+			// The identifier glued to a one-letter Hebrew prefix ("לדנה לוי",
+			// "ודנה לוי"). Used only to WARN: it is never replaced
+			// automatically, because the same shape is often a different
+			// name ("שרון" is not "ש" + "רון", "לירון" is not "ל" + "ירון").
+			return '/(?<=(?<![\p{L}\p{N}])[והבלמשכ])(?:' . implode( '|', $alts ) . ')' . $tail;
+		}
+		return '/(?<![\p{L}\p{N}@._-])(?:' . implode( '|', $alts ) . ')' . $tail;
 	}
 
 	/**
@@ -211,11 +222,13 @@ class GSM_Privacy_Requests {
 	public static function process( $ids, $apply, $with = '' ) {
 		global $wpdb;
 		$ids = self::clean_identifiers( $ids );
-		$res = array( 'locations' => array(), 'total_rows' => 0, 'total_matches' => 0 );
+		$res = array( 'locations' => array(), 'total_rows' => 0, 'total_matches' => 0, 'prefixed' => array(), 'prefixed_rows' => 0, 'failed' => 0 );
 		if ( empty( $ids ) ) {
 			return $res;
 		}
-		$pattern = self::pattern( $ids );
+		$pattern  = self::pattern( $ids );
+		$glued    = self::pattern( $ids, true );
+		$failed   = 0;
 
 		foreach ( self::locations() as $loc ) {
 			list( $suffix, $col, $kind, $label ) = $loc;
@@ -240,6 +253,7 @@ class GSM_Privacy_Requests {
 			$rows  = 0;
 			$found = 0;
 			$after = 0;
+			$near  = 0;
 			for ( $i = 0; $i < 1000; $i++ ) {
 				// One %d (cursor) + one %s per LIKE in $where + one %d (limit), in that order.
 				// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders built dynamically above.
@@ -251,12 +265,20 @@ class GSM_Privacy_Requests {
 				foreach ( $list as $r ) {
 					$after = (int) $r['id'];
 					list( $new, $n ) = self::replace_in( $r['v'], $kind, $pattern, $with );
+					if ( 'text' === $kind && preg_match( $glued, (string) $r['v'] ) ) {
+						$near++;
+					}
 					if ( $n > 0 ) {
+						if ( $apply ) {
+							// Only a write that succeeded counts as anonymized.
+							$fit = 'json' === $kind ? array( $col => $new ) : GSM_Security::fit( $table, array( $col => $new ) );
+							if ( false === $wpdb->update( $table, $fit, array( 'id' => (int) $r['id'] ) ) ) {
+								$failed++;
+								continue;
+							}
+						}
 						$rows++;
 						$found += $n;
-						if ( $apply ) {
-							$wpdb->update( $table, array( $col => $new ), array( 'id' => (int) $r['id'] ) );
-						}
 					}
 				}
 				if ( count( $list ) < self::BATCH ) {
@@ -266,9 +288,34 @@ class GSM_Privacy_Requests {
 			if ( $rows ) {
 				$res['locations'][] = array( 'label' => $label, 'rows' => $rows, 'matches' => $found );
 			}
+			if ( $near ) {
+				$res['prefixed'][] = array( 'label' => $label, 'rows' => $near );
+			}
 			$res['total_rows']    += $rows;
 			$res['total_matches'] += $found;
+			$res['prefixed_rows'] += $near;
 		}
+
+		// Named public links keep the display name of whoever created them.
+		$links = get_option( 'gsm_public_links', array() );
+		if ( is_array( $links ) ) {
+			$hit = 0;
+			foreach ( $links as $i => $l ) {
+				if ( is_array( $l ) && ! empty( $l['created_by'] ) && preg_match( $pattern, (string) $l['created_by'] ) ) {
+					$hit++;
+					$links[ $i ]['created_by'] = preg_replace( $pattern, $with, (string) $l['created_by'] );
+				}
+			}
+			if ( $hit ) {
+				if ( $apply ) {
+					update_option( 'gsm_public_links', $links, false );
+				}
+				$res['locations'][]    = array( 'label' => 'קישורים ציבוריים — נוצר על ידי', 'rows' => $hit, 'matches' => $hit );
+				$res['total_rows']    += $hit;
+				$res['total_matches'] += $hit;
+			}
+		}
+		$res['failed'] = $failed;
 		return $res;
 	}
 
@@ -281,6 +328,13 @@ class GSM_Privacy_Requests {
 	 */
 	public static function set_status( $id, $status ) {
 		global $wpdb;
-		$wpdb->update( $wpdb->prefix . 'gas_deletion_requests', array( 'status' => $status ), array( 'id' => (int) $id ) );
+		$set = array( 'status' => $status );
+		if ( 'done' === $status ) {
+			// The request itself holds the person's email and free text:
+			// once handled, the row keeps only its number, date and status.
+			$set['email']  = '';
+			$set['reason'] = '';
+		}
+		$wpdb->update( $wpdb->prefix . 'gas_deletion_requests', $set, array( 'id' => (int) $id ) );
 	}
 }

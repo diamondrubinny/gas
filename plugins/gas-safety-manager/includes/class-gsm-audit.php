@@ -62,7 +62,7 @@ class GSM_Audit {
 				'action'      => substr( (string) $action, 0, 30 ),
 				'entity'      => substr( (string) $entity, 0, 30 ),
 				'entity_id'   => $id ? (int) $id : null,
-				'item_name'   => substr( (string) $name, 0, 255 ),
+				'item_name'   => mb_substr( (string) $name, 0, 255 ),
 				'summary'     => (string) $summary,
 				'before_json' => ( null !== $before ) ? wp_json_encode( $before ) : null,
 				'undone'      => 0,

@@ -452,6 +452,10 @@ class GSM_2FA {
 		delete_user_meta( $uid, self::META_PENDING );
 		delete_transient( 'gsm_2fa_fail_' . $uid );
 		$codes = self::new_backup_codes( $uid );
+		// Application passwords skip the second step: remove existing ones.
+		if ( class_exists( 'WP_Application_Passwords' ) ) {
+			WP_Application_Passwords::delete_all_application_passwords( $uid );
+		}
 		// Other sessions were opened without the second step: end them.
 		if ( class_exists( 'WP_Session_Tokens' ) ) {
 			WP_Session_Tokens::get_instance( $uid )->destroy_others( wp_get_session_token() );

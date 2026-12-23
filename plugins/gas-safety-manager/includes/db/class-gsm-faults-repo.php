@@ -178,7 +178,7 @@ class GSM_Faults_Repo {
 		$row['created_at'] = current_time( 'mysql' );
 		$formats[]         = '%s';
 
-		$ok = $wpdb->insert( $table, $row, $formats );
+		$ok = $wpdb->insert( $table, GSM_Security::fit( $table, $row ), $formats );
 		if ( false === $ok ) {
 			return new WP_Error( 'gsm_db_insert', __( 'Failed to insert fault.', 'gas-safety-manager' ) );
 		}
@@ -209,7 +209,7 @@ class GSM_Faults_Repo {
 			return new WP_Error( 'gsm_db_noop', __( 'No valid fields to update.', 'gas-safety-manager' ) );
 		}
 
-		$ok = $wpdb->update( $table, $row, array( 'id' => (int) $id ), $formats, array( '%d' ) );
+		$ok = $wpdb->update( $table, GSM_Security::fit( $table, $row ), array( 'id' => (int) $id ), $formats, array( '%d' ) );
 		if ( false === $ok ) {
 			return new WP_Error( 'gsm_db_update', __( 'Failed to update fault.', 'gas-safety-manager' ) );
 		}

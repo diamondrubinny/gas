@@ -77,7 +77,7 @@ class GSM_Messages {
 	 */
 	public static function create( $kind, $user, $in ) {
 		global $wpdb;
-		$text = self::clip( trim( sanitize_textarea_field( isset( $in['text'] ) ? (string) $in['text'] : '' ) ), self::MAX_TEXT );
+		$text = self::clip( trim( sanitize_textarea_field( isset( $in['text'] ) ? GSM_Security::str( $in['text'] ) : '' ) ), self::MAX_TEXT );
 		if ( '' === $text ) {
 			return new WP_Error( 'gsm_msg_empty', __( 'יש לכתוב את תוכן ההודעה.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}
@@ -90,17 +90,17 @@ class GSM_Messages {
 			'status'     => 'feedback' === $kind ? 'open' : 'unread',
 		);
 		if ( 'feedback' === $kind ) {
-			$type            = isset( $in['type'] ) ? (string) $in['type'] : '';
-			$prio            = isset( $in['priority'] ) ? (string) $in['priority'] : '';
+			$type            = isset( $in['type'] ) ? GSM_Security::str( $in['type'] ) : '';
+			$prio            = isset( $in['priority'] ) ? GSM_Security::str( $in['priority'] ) : '';
 			$row['fb_type']  = in_array( $type, self::FB_TYPES, true ) ? $type : 'bug';
 			$row['priority'] = in_array( $prio, self::FB_PRIORITY, true ) ? $prio : 'medium';
-			$row['title']    = self::clip( sanitize_text_field( isset( $in['title'] ) ? (string) $in['title'] : '' ), 160 );
-			$row['area']     = self::clip( sanitize_text_field( isset( $in['area'] ) ? (string) $in['area'] : '' ), 120 );
+			$row['title']    = self::clip( sanitize_text_field( isset( $in['title'] ) ? GSM_Security::str( $in['title'] ) : '' ), 160 );
+			$row['area']     = self::clip( sanitize_text_field( isset( $in['area'] ) ? GSM_Security::str( $in['area'] ) : '' ), 120 );
 		}
 		if ( ! self::rate_ok( $user->ID ) ) {
 			return new WP_Error( 'gsm_msg_rate', __( 'נשלחו יותר מדי הודעות בשעה האחרונה. נסו שוב מאוחר יותר.', 'gas-safety-manager' ), array( 'status' => 429 ) );
 		}
-		if ( false === $wpdb->insert( self::table(), $row ) ) {
+		if ( false === $wpdb->insert( self::table(), GSM_Security::fit( self::table(), $row ) ) ) {
 			return new WP_Error( 'gsm_msg_db', __( 'שמירת ההודעה נכשלה.', 'gas-safety-manager' ), array( 'status' => 500 ) );
 		}
 		return (int) $wpdb->insert_id;

@@ -137,6 +137,7 @@ class GSM_REST_Users {
 			'is_admin'   => user_can( $u, 'administrator' ),
 			'active'     => GSM_Auth::is_active( $u ),
 			'twofa'      => GSM_2FA::enabled( $u->ID ),
+			'passkeys'   => GSM_Passkeys::count_for( $u->ID ),
 			'last_login' => $last ? $last : '',
 		);
 	}
@@ -172,10 +173,10 @@ class GSM_REST_Users {
 	 */
 	public function create_user( $req ) {
 		$body  = $req->get_json_params();
-		$name  = isset( $body['name'] ) ? sanitize_text_field( (string) $body['name'] ) : '';
-		$email = isset( $body['email'] ) ? sanitize_email( (string) $body['email'] ) : '';
-		$rkey  = isset( $body['role'] ) ? (string) $body['role'] : '';
-		$pass  = isset( $body['password'] ) ? (string) $body['password'] : '';
+		$name  = isset( $body['name'] ) ? sanitize_text_field( GSM_Security::str( $body['name'] ) ) : '';
+		$email = isset( $body['email'] ) ? sanitize_email( GSM_Security::str( $body['email'] ) ) : '';
+		$rkey  = isset( $body['role'] ) ? GSM_Security::str( $body['role'] ) : '';
+		$pass  = isset( $body['password'] ) ? GSM_Security::str( $body['password'] ) : '';
 
 		$map = self::role_map();
 		if ( '' === $name || '' === $email || ! isset( $map[ $rkey ] ) ) {
@@ -253,8 +254,8 @@ class GSM_REST_Users {
 			'counts'  => $plan['counts'],
 			'rows'    => array_slice( $plan['rows'], 0, 200 ),
 		);
-		if ( '1' === (string) $req->get_param( 'apply' ) ) {
-			$send           = '1' === (string) $req->get_param( 'send_emails' );
+		if ( '1' === GSM_Security::str( $req->get_param( 'apply' ) ) ) {
+			$send           = '1' === GSM_Security::str( $req->get_param( 'send_emails' ) );
 			$res            = GSM_Users_Import::apply( $plan, $send ? array( $this, 'send_reset_email' ) : null );
 			$out['applied'] = true;
 			$out['result']  = $res;
@@ -292,12 +293,12 @@ class GSM_REST_Users {
 
 		$body = $req->get_json_params();
 
-		if ( isset( $body['name'] ) && '' !== trim( (string) $body['name'] ) ) {
-			wp_update_user( array( 'ID' => $id, 'display_name' => sanitize_text_field( (string) $body['name'] ) ) );
+		if ( isset( $body['name'] ) && '' !== trim( GSM_Security::str( $body['name'] ) ) ) {
+			wp_update_user( array( 'ID' => $id, 'display_name' => sanitize_text_field( GSM_Security::str( $body['name'] ) ) ) );
 		}
 		if ( isset( $body['role'] ) ) {
 			$map = self::role_map();
-			$rk  = (string) $body['role'];
+			$rk  = GSM_Security::str( $body['role'] );
 			if ( isset( $map[ $rk ] ) ) {
 				// Swap only the gas role; any other role the account has stays.
 				foreach ( array_values( $map ) as $gas_role ) {

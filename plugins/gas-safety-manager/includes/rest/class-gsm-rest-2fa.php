@@ -136,7 +136,7 @@ class GSM_REST_2FA {
 	 */
 	public function enable( $req ) {
 		$b   = (array) $req->get_json_params();
-		$out = GSM_2FA::confirm( wp_get_current_user(), isset( $b['code'] ) ? (string) $b['code'] : '' );
+		$out = GSM_2FA::confirm( wp_get_current_user(), isset( $b['code'] ) ? GSM_Security::str( $b['code'] ) : '' );
 		return is_wp_error( $out ) ? $out : rest_ensure_response( $out );
 	}
 
@@ -154,7 +154,7 @@ class GSM_REST_2FA {
 		if ( GSM_2FA::locked( $uid ) ) {
 			return new WP_Error( 'gsm_2fa_locked', __( 'יותר מדי קודים שגויים. נסו שוב בעוד 15 דקות.', 'gas-safety-manager' ), array( 'status' => 429 ) );
 		}
-		if ( ! GSM_2FA::verify( $uid, isset( $b['code'] ) ? (string) $b['code'] : '' ) ) {
+		if ( ! GSM_2FA::verify( $uid, isset( $b['code'] ) ? GSM_Security::str( $b['code'] ) : '' ) ) {
 			return new WP_Error( 'gsm_2fa_invalid', __( 'קוד האימות שגוי או שכבר נעשה בו שימוש.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}
 		return true;
@@ -190,7 +190,7 @@ class GSM_REST_2FA {
 		if ( GSM_2FA::required_for_managers() && user_can( $user, 'gsm_manage_all' ) ) {
 			return new WP_Error( 'gsm_2fa_mandatory', __( 'אימות דו-שלבי הוא חובה למנהלים ולא ניתן לבטל אותו.', 'gas-safety-manager' ), array( 'status' => 403 ) );
 		}
-		if ( ! isset( $b['password'] ) || ! wp_check_password( (string) $b['password'], $user->user_pass, $user->ID ) ) {
+		if ( ! isset( $b['password'] ) || ! wp_check_password( GSM_Security::str( $b['password'] ), $user->user_pass, $user->ID ) ) {
 			return new WP_Error( 'gsm_2fa_password', __( 'הסיסמה שגויה.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}
 		$ok = $this->need_code( $b );
@@ -242,6 +242,11 @@ class GSM_REST_2FA {
 		}
 		GSM_2FA::clear( $id );
 		GSM_Passkeys::clear( $id );
+		// An application password skips the second step, so one made before
+		// two-factor was turned on must not come back to life now.
+		if ( class_exists( 'WP_Application_Passwords' ) ) {
+			WP_Application_Passwords::delete_all_application_passwords( $id );
+		}
 		// The lost device may still hold a session.
 		if ( class_exists( 'WP_Session_Tokens' ) ) {
 			WP_Session_Tokens::get_instance( $id )->destroy_all();

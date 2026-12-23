@@ -290,7 +290,7 @@ class GSM_Comm {
 			return;
 		}
 		// Run at most once per calendar day.
-		$today = gmdate( 'Y-m-d' );
+		$today = wp_date( 'Y-m-d' );
 		if ( get_option( self::LAST_RUN ) === $today ) {
 			return;
 		}
@@ -298,12 +298,12 @@ class GSM_Comm {
 
 		$cfg    = get_option( 'gsm_inspection_config', array() );
 		$before = ( is_array( $cfg ) && isset( $cfg['rules']['reminderBeforeDays'] ) ) ? max( 0, (int) $cfg['rules']['reminderBeforeDays'] ) : 7;
-		$limit  = gmdate( 'Y-m-d', time() + $before * DAY_IN_SECONDS );
+		$limit  = wp_date( 'Y-m-d', time() + $before * DAY_IN_SECONDS );
 
 		global $wpdb;
 		$t = $wpdb->prefix . 'gas_equipment';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT asset_code, name, building, pi_name, next_quarterly FROM {$t} WHERE next_quarterly IS NOT NULL AND next_quarterly <> '' AND next_quarterly <= %s ORDER BY next_quarterly ASC", $limit ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT asset_code, name, building, pi_name, next_quarterly FROM {$t} WHERE next_quarterly IS NOT NULL AND next_quarterly <= %s ORDER BY next_quarterly ASC", $limit ), ARRAY_A );
 		if ( empty( $rows ) ) {
 			return;
 		}
@@ -337,10 +337,10 @@ class GSM_Comm {
 			array(
 				'kind'       => substr( (string) $kind, 0, 20 ),
 				'channel'    => substr( (string) $channel, 0, 20 ),
-				'recipient'  => substr( (string) $recipient, 0, 255 ),
-				'subject'    => substr( (string) $subject, 0, 255 ),
+				'recipient'  => mb_substr( (string) $recipient, 0, 255 ),
+				'subject'    => mb_substr( (string) $subject, 0, 255 ),
 				'status'     => substr( (string) $status, 0, 20 ),
-				'ref'        => substr( (string) $ref, 0, 255 ),
+				'ref'        => mb_substr( (string) $ref, 0, 255 ),
 				'created_at' => current_time( 'mysql' ),
 			),
 			array( '%s', '%s', '%s', '%s', '%s', '%s', '%s' )

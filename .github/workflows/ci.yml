@@ -91,6 +91,55 @@ jobs:
           timeout 180 npx playwright install-deps chromium || echo "::warning::Could not install optional browser system packages (apt mirror unreachable); continuing."
           node tests/qr-test.js plugins/gas-safety-manager
 
+  # Production runs on MySQL / MariaDB; the browser jobs below use SQLite.
+  # MySQL is stricter (it rejected a query SQLite accepted), so every
+  # integration test also runs against the MySQL 8 that ships on the runner.
+  mysql:
+    name: Integration on MySQL 8
+    runs-on: ubuntu-24.04
+    needs: [lint, unit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mysqli, mbstring, zip, gd
+          coverage: none
+          tools: none
+      - name: Throwaway passwords
+        run: |
+          pass="$(openssl rand -hex 16)"
+          db="$(openssl rand -hex 16)"
+          echo "::add-mask::$pass"
+          echo "::add-mask::$db"
+          echo "WP_TEST_PASS=$pass" >> "$GITHUB_ENV"
+          echo "WP_DB_PASS=$db" >> "$GITHUB_ENV"
+      - name: Start MySQL and create an empty database
+        run: |
+          sudo systemctl start mysql.service
+          mysql -uroot -proot -e "SELECT VERSION(); CREATE DATABASE gaswp CHARACTER SET utf8mb4; CREATE USER 'gas'@'127.0.0.1' IDENTIFIED BY '${WP_DB_PASS}'; GRANT ALL ON gaswp.* TO 'gas'@'127.0.0.1';"
+      - name: Set up test WordPress (MySQL)
+        env:
+          WP_DB: mysql
+          WP_DB_HOST: 127.0.0.1
+          WP_DB_NAME: gaswp
+          WP_DB_USER: gas
+        run: scripts/setup-test-wp.sh "$RUNNER_TEMP/wp" 8899
+      - name: All integration tests, and no database error anywhere
+        run: |
+          fail=0
+          for f in tests/integration/*.php; do
+            out="$(php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file "$f" 2>&1)" || true
+            if [ "$(printf '%s\n' "$out" | tail -1)" != "all passed" ] || printf '%s\n' "$out" | grep -q "^WordPress database error"; then
+              echo "::error::$f"
+              printf '%s\n' "$out" | grep -vE "^PASS" | head -40
+              fail=1
+            else
+              echo "ok  $f"
+            fi
+          done
+          exit $fail
+
   e2e:
     name: E2E (WordPress ${{ matrix.wp }})
     runs-on: ubuntu-24.04
@@ -155,6 +204,8 @@ jobs:
         run: php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file tests/integration/sso-test.php
       - name: "Integration — checklist upload (layouts, limits, nothing saved)"
         run: php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file tests/integration/checklist-import-test.php
+      - name: "Integration — full-system audit fixes (faults, lengths, dates, lockout, privacy, restore points)"
+        run: php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file tests/integration/audit-fixes-test.php
       - name: Public dashboard test
         run: node tests/public-dashboard-test.js plugins/gas-safety-manager/public/gas-public-dashboard.html
       - name: End-to-end (CSP, all screens, actions, attachments, bridge)
@@ -228,6 +279,11 @@ jobs:
           BASE: http://127.0.0.1:8899
           USER_NAME: admin
         run: PASS="$WP_TEST_PASS" node tests/e2e/checklist-import-e2e.js
+      - name: "Audit fixes — inspection edit keeps no invented checklist, fault form, scan-page status"
+        env:
+          BASE: http://127.0.0.1:8899
+          USER_NAME: admin
+        run: PASS="$WP_TEST_PASS" node tests/e2e/audit-e2e.js
       - name: Layout — header contrast on gradient + chart height (desktop + mobile)
         env:
           BASE: http://127.0.0.1:8899
@@ -265,7 +321,7 @@ jobs:
   release-zips:
     name: Build ZIPs
     runs-on: ubuntu-24.04
-    needs: [phpcs, e2e]
+    needs: [phpcs, mysql, e2e]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/build-release.sh

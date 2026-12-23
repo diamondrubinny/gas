@@ -133,7 +133,7 @@ class GSM_Users_Import {
 			if ( isset( $raw['column_values'] ) && is_array( $raw['column_values'] ) ) {
 				foreach ( $raw['column_values'] as $cv ) {
 					if ( is_array( $cv ) && isset( $cv['id'] ) ) {
-						$raw[ (string) $cv['id'] ] = isset( $cv['text'] ) ? $cv['text'] : '';
+						$raw[ GSM_Security::str( $cv['id'] ) ] = isset( $cv['text'] ) ? $cv['text'] : '';
 					}
 				}
 			}

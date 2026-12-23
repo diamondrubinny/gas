@@ -180,7 +180,7 @@ class GSM_Attachments_Service {
 				'mime'        => $mime,
 				'size'        => $size,
 				'sha256'      => hash_file( 'sha256', $dest ),
-				'uploaded_by' => substr( (string) $actor, 0, 255 ),
+				'uploaded_by' => mb_substr( (string) $actor, 0, 255 ),
 				'status'      => 'clean',
 				'created_at'  => current_time( 'mysql' ),
 			)

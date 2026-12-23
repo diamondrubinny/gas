@@ -139,8 +139,9 @@ class GSM_REST_Inspection_Config {
 		$rules = ( isset( $body['rules'] ) && is_array( $body['rules'] ) ) ? $body['rules'] : array();
 
 		$clean_rules = array(
-			'monthlyEveryDays'   => self::clamp_int( $rules, 'monthlyEveryDays', 1, 3650, 30 ),
-			'quarterlyEveryDays' => self::clamp_int( $rules, 'quarterlyEveryDays', 1, 3650, 90 ),
+			// The cadence lives in "הגדרות אתר"; mirrored here for readers of the config.
+			'monthlyEveryDays'   => GSM_Inspections_Service::cadence( 'monthly' ),
+			'quarterlyEveryDays' => GSM_Inspections_Service::cadence( 'quarterly' ),
 			'reminderBeforeDays' => self::clamp_int( $rules, 'reminderBeforeDays', 0, 365, 7 ),
 			'notifyPI'           => ! empty( $rules['notifyPI'] ),
 			'notifyAhmat'        => ! empty( $rules['notifyAhmat'] ),
@@ -148,6 +149,13 @@ class GSM_REST_Inspection_Config {
 			'notifyOnComplete'   => ! empty( $rules['notifyOnComplete'] ),
 			'extraEmails'        => array(),
 		);
+		if ( ! isset( $rules['extraEmails'] ) ) {
+			// Not sent by this screen: keep what is stored.
+			$stored = get_option( 'gsm_inspection_config', array() );
+			if ( is_array( $stored ) && isset( $stored['rules']['extraEmails'] ) && is_array( $stored['rules']['extraEmails'] ) ) {
+				$rules['extraEmails'] = $stored['rules']['extraEmails'];
+			}
+		}
 		if ( isset( $rules['extraEmails'] ) && is_array( $rules['extraEmails'] ) ) {
 			foreach ( $rules['extraEmails'] as $e ) {
 				$email = sanitize_email( (string) $e );
@@ -287,6 +295,7 @@ class GSM_REST_Inspection_Config {
 			}
 			arsort( $width );
 			$item_col = (int) key( $width );
+			$joined   = true;
 		}
 		$out   = array( 'quarterly' => array(), 'monthly' => array() );
 		$seen  = array( 'quarterly' => array(), 'monthly' => array() );
@@ -295,6 +304,18 @@ class GSM_REST_Inspection_Config {
 		foreach ( $all as $r ) {
 			$r    = array_values( (array) $r );
 			$text = isset( $r[ $item_col ] ) ? trim( sanitize_text_field( (string) $r[ $item_col ] ) ) : '';
+			if ( ! empty( $joined ) ) {
+				// A plain list (no header): the whole line is the item. A
+				// comma inside a sentence must not cut it into columns.
+				$parts = array();
+				foreach ( $r as $c ) {
+					$c = trim( sanitize_text_field( (string) $c ) );
+					if ( '' !== $c && ! ( empty( $parts ) && is_numeric( $c ) ) ) {
+						$parts[] = $c;
+					}
+				}
+				$text = implode( ', ', $parts );
+			}
 			if ( '' === $text ) {
 				continue;
 			}
@@ -347,7 +368,7 @@ class GSM_REST_Inspection_Config {
 		if ( is_wp_error( $res ) ) {
 			return $res;
 		}
-		$out = self::rows_to_items( isset( $res['headers'] ) ? $res['headers'] : array(), isset( $res['rows'] ) ? $res['rows'] : array(), (string) $req->get_param( 'default' ) );
+		$out = self::rows_to_items( isset( $res['headers'] ) ? $res['headers'] : array(), isset( $res['rows'] ) ? $res['rows'] : array(), GSM_Security::str( $req->get_param( 'default' ) ) );
 		if ( ! $out['quarterly'] && ! $out['monthly'] ) {
 			return new WP_Error( 'gsm_empty', __( 'לא נמצאו סעיפים בקובץ.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}

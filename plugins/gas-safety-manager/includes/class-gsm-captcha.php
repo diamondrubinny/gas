@@ -113,15 +113,15 @@ class GSM_Captcha {
 	public static function save( $in ) {
 		$c    = self::config();
 		$keys = false;
-		if ( isset( $in['site_key'] ) && trim( (string) $in['site_key'] ) !== $c['site_key'] ) {
+		if ( isset( $in['site_key'] ) && trim( GSM_Security::str( $in['site_key'] ) ) !== $c['site_key'] ) {
 			$k = self::clean_key( $in['site_key'] );
-			if ( '' === $k && '' !== trim( (string) $in['site_key'] ) ) {
+			if ( '' === $k && '' !== trim( GSM_Security::str( $in['site_key'] ) ) ) {
 				return new WP_Error( 'gsm_captcha_key', __( 'מפתח האתר (Site Key) אינו בפורמט תקין.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 			}
 			$c['site_key'] = $k;
 			$keys          = true;
 		}
-		if ( isset( $in['secret'] ) && '' !== trim( (string) $in['secret'] ) ) {
+		if ( isset( $in['secret'] ) && '' !== trim( GSM_Security::str( $in['secret'] ) ) ) {
 			$k = self::clean_key( $in['secret'] );
 			if ( '' === $k ) {
 				return new WP_Error( 'gsm_captcha_key', __( 'המפתח הסודי (Secret Key) אינו בפורמט תקין.', 'gas-safety-manager' ), array( 'status' => 400 ) );
@@ -148,7 +148,7 @@ class GSM_Captcha {
 		if ( isset( $in['min_score'] ) ) {
 			$c['min_score'] = max( 0.1, min( 0.9, round( (float) $in['min_score'], 1 ) ) );
 		}
-		if ( isset( $in['enforce'] ) ) {
+		if ( isset( $in['enforce'] ) && ! $keys ) {
 			if ( $in['enforce'] && '' === $c['tested_at'] ) {
 				return new WP_Error( 'gsm_captcha_untested', __( 'לפני הפעלת אכיפה יש להריץ "בדיקה" מוצלחת עם המפתחות השמורים, כדי לא לנעול את הכניסה.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 			}

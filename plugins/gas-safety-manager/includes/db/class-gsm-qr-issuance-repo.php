@@ -108,7 +108,7 @@ class GSM_QR_Issuance_Repo {
 		$now            = current_time( 'mysql' );
 		$data['created_at'] = $now;
 		$data['updated_at'] = $now;
-		$ok = $wpdb->insert( self::table(), $data );
+		$ok = $wpdb->insert( self::table(), GSM_Security::fit( self::table(), $data ) );
 		if ( false === $ok ) {
 			return new WP_Error( 'gsm_db_insert', __( 'Failed to insert issuance record.', 'gas-safety-manager' ) );
 		}
@@ -125,7 +125,7 @@ class GSM_QR_Issuance_Repo {
 	public static function update( $id, $data ) {
 		global $wpdb;
 		$data['updated_at'] = current_time( 'mysql' );
-		$ok = $wpdb->update( self::table(), $data, array( 'id' => (int) $id ) );
+		$ok = $wpdb->update( self::table(), GSM_Security::fit( self::table(), $data ), array( 'id' => (int) $id ) );
 		if ( false === $ok ) {
 			return new WP_Error( 'gsm_db_update', __( 'Failed to update issuance record.', 'gas-safety-manager' ) );
 		}

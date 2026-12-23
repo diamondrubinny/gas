@@ -210,7 +210,7 @@ class GSM_Inspections_Repo {
 		$row['created_at'] = current_time( 'mysql' );
 		$formats[]         = '%s';
 
-		$ok = $wpdb->insert( $table, $row, $formats );
+		$ok = $wpdb->insert( $table, GSM_Security::fit( $table, $row ), $formats );
 		if ( false === $ok ) {
 			return new WP_Error( 'gsm_db_insert', __( 'Failed to insert inspection.', 'gas-safety-manager' ) );
 		}
@@ -241,11 +241,14 @@ class GSM_Inspections_Repo {
 		foreach ( $items as $idx => $item ) {
 			$wpdb->insert(
 				$items_table,
-				array(
-					'inspection_id' => (int) $inspection_id,
-					'item_index'    => isset( $item['item_index'] ) ? (int) $item['item_index'] : (int) $idx,
-					'item_text'     => isset( $item['item_text'] ) ? $item['item_text'] : '',
-					'item_result'   => isset( $item['item_result'] ) ? $item['item_result'] : 'ok',
+				GSM_Security::fit(
+					$items_table,
+					array(
+						'inspection_id' => (int) $inspection_id,
+						'item_index'    => isset( $item['item_index'] ) ? (int) $item['item_index'] : (int) $idx,
+						'item_text'     => isset( $item['item_text'] ) ? $item['item_text'] : '',
+						'item_result'   => isset( $item['item_result'] ) ? $item['item_result'] : 'ok',
+					)
 				),
 				array( '%d', '%d', '%s', '%s' )
 			);
@@ -276,7 +279,7 @@ class GSM_Inspections_Repo {
 			return new WP_Error( 'gsm_db_noop', __( 'No valid fields to update.', 'gas-safety-manager' ) );
 		}
 
-		$ok = $wpdb->update( $table, $row, array( 'id' => (int) $id ), $formats, array( '%d' ) );
+		$ok = $wpdb->update( $table, GSM_Security::fit( $table, $row ), array( 'id' => (int) $id ), $formats, array( '%d' ) );
 		if ( false === $ok ) {
 			return new WP_Error( 'gsm_db_update', __( 'Failed to update inspection.', 'gas-safety-manager' ) );
 		}

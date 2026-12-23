@@ -199,9 +199,9 @@ class GSM_REST_Settings {
 			update_option(
 				'gsm_branding',
 				array(
-					'title'    => isset( $b['title'] ) ? sanitize_text_field( (string) $b['title'] ) : '',
-					'subtitle' => isset( $b['subtitle'] ) ? sanitize_text_field( (string) $b['subtitle'] ) : '',
-					'logo_url' => isset( $b['logo_url'] ) ? esc_url_raw( (string) $b['logo_url'] ) : '',
+					'title'    => isset( $b['title'] ) ? sanitize_text_field( GSM_Security::str( $b['title'] ) ) : '',
+					'subtitle' => isset( $b['subtitle'] ) ? sanitize_text_field( GSM_Security::str( $b['subtitle'] ) ) : '',
+					'logo_url' => isset( $b['logo_url'] ) ? esc_url_raw( GSM_Security::str( $b['logo_url'] ) ) : '',
 				)
 			);
 		}

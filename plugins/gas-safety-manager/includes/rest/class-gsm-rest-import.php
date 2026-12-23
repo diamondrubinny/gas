@@ -183,6 +183,11 @@ class GSM_REST_Import {
 		if ( ! isset( $map[ $key ] ) && ! isset( $map['name'] ) ) {
 			return new WP_Error( 'gsm_map', __( 'Map at least the key field or the name field.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}
+		// The chosen key column is not in the file: match by name instead.
+		// Without a key every row would be created again on each import.
+		if ( ! isset( $map[ $key ] ) ) {
+			$key = 'name';
+		}
 
 		// Index existing equipment by the key field (for upsert).
 		$existing = array();
@@ -300,7 +305,7 @@ class GSM_REST_Import {
 		// Status: accept Hebrew labels or keys; drop anything unrecognized so a
 		// free-text status never fails the whole row on validation.
 		if ( isset( $input['status'] ) ) {
-			$s   = trim( (string) $input['status'] );
+			$s   = trim( GSM_Security::str( $input['status'] ) );
 			$map = array(
 				'פעיל' => 'active', 'תקין' => 'active', 'active' => 'active',
 				'בתחזוקה' => 'maintenance', 'תחזוקה' => 'maintenance', 'maintenance' => 'maintenance',
@@ -314,7 +319,7 @@ class GSM_REST_Import {
 			}
 		}
 		// A manual link that is not https would fail the whole row: drop it.
-		if ( isset( $input['manual_url'] ) && 0 !== stripos( trim( (string) $input['manual_url'] ), 'https://' ) ) {
+		if ( isset( $input['manual_url'] ) && 0 !== stripos( trim( GSM_Security::str( $input['manual_url'] ) ), 'https://' ) ) {
 			unset( $input['manual_url'] );
 		}
 		foreach ( array( 'last_quarterly', 'next_quarterly', 'purchase_date' ) as $d ) {
@@ -339,9 +344,15 @@ class GSM_REST_Import {
 		if ( '' === $v ) {
 			return '';
 		}
-		// Already ISO.
-		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $v ) ) {
-			return $v;
+		// Already ISO (optionally with a time part).
+		if ( preg_match( '/^(\d{4}-\d{2}-\d{2})(?:[ T]\d{2}:\d{2}.*)?$/', $v, $m ) ) {
+			return $m[1];
+		}
+		// A real Excel date cell is stored as a serial number (days since
+		// 1899-12-30). Accept the range 1954..2119 so plain numbers are not
+		// mistaken for dates.
+		if ( preg_match( '/^\d{5}(?:\.\d+)?$/', $v ) && (float) $v >= 20000 && (float) $v <= 80000 ) {
+			return gmdate( 'Y-m-d', (int) round( ( floor( (float) $v ) - 25569 ) * DAY_IN_SECONDS ) );
 		}
 		// DD/MM/YYYY or DD.MM.YYYY or DD-MM-YYYY.
 		if ( preg_match( '#^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$#', $v, $m ) ) {

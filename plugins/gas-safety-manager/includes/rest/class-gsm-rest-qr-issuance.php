@@ -106,8 +106,8 @@ class GSM_REST_QR_Issuance {
 	 */
 	public function list_items( $req ) {
 		$args = array(
-			'status' => (string) $req->get_param( 'status' ),
-			'search' => (string) $req->get_param( 'search' ),
+			'status' => GSM_Security::str( $req->get_param( 'status' ) ),
+			'search' => GSM_Security::str( $req->get_param( 'search' ) ),
 			'limit'  => $req->get_param( 'limit' ) ? (int) $req->get_param( 'limit' ) : 1000,
 			'offset' => (int) $req->get_param( 'offset' ),
 		);

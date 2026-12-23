@@ -162,9 +162,9 @@ class GSM_REST_BI {
 			$by_status[] = array( 'label' => $r['status'] ? $r['status'] : '—', 'count' => (int) $r['c'] );
 		}
 		$faults_open = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}faults WHERE status IN ('open','in_progress')" );
-		$today       = gmdate( 'Y-m-d' );
-		$overdue     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}equipment WHERE next_quarterly IS NOT NULL AND next_quarterly <> '' AND next_quarterly < %s", $today ) );
-		$since30     = gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS );
+		$today       = wp_date( 'Y-m-d' );
+		$overdue     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$p}equipment WHERE next_quarterly IS NOT NULL AND next_quarterly < %s", $today ) );
+		$since30     = wp_date( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS );
 		$scanned     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT equipment_id) FROM {$p}scans WHERE scanned_at >= %s", $since30 ) );
 		// phpcs:enable
 		return rest_ensure_response(
@@ -505,7 +505,7 @@ class GSM_REST_BI {
 			return new WP_Error( 'gsm_bi_token', 'Invalid token', array( 'status' => 403 ) );
 		}
 		$set    = (string) $req['set'];
-		$format = strtolower( (string) $req->get_param( 'format' ) );
+		$format = strtolower( GSM_Security::str( $req->get_param( 'format' ) ) );
 		$format = in_array( $format, array( 'json', 'sap' ), true ) ? $format : 'csv';
 		// SAP-friendly CSV (as in the old system): semicolon separator,
 		// UTF-8 BOM, CRLF — loads in SAP GUI / LSMW / CPI.

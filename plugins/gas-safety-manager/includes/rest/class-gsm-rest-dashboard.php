@@ -50,7 +50,7 @@ class GSM_Dashboard_Service {
 
 		// Quarterly inspections due within threshold (default 90 days).
 		$threshold    = (int) get_option( 'gsm_quarterly_days', 90 );
-		$soon         = gmdate( 'Y-m-d', time() + ( 14 * DAY_IN_SECONDS ) );
+		$soon         = wp_date( 'Y-m-d', time() + ( 14 * DAY_IN_SECONDS ) );
 		$quarterly_due = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM {$p}equipment WHERE next_quarterly IS NOT NULL AND next_quarterly <= %s",
@@ -81,19 +81,18 @@ class GSM_Dashboard_Service {
 		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$p}equipment" );
 
 		// Distinct equipment scanned in the last 30 days.
-		$since30   = gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS );
-		$scanned30 = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT equipment_id) FROM {$p}scans WHERE scanned_at >= %s", $since30 ) );
+		$since30   = wp_date( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS );
+		$scanned30 = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT equipment_id) FROM {$p}scans WHERE scanned_at >= %s AND equipment_id IN ( SELECT id FROM {$p}equipment )", $since30 ) );
 
 		// Monthly overdue: equipment with NO monthly inspection inside the
 		// configured monthly cadence (default 30d). Never-inspected counts too.
-		$cfg          = get_option( 'gsm_inspection_config', array() );
-		$monthly_days = ( is_array( $cfg ) && isset( $cfg['rules']['monthlyEveryDays'] ) ) ? max( 1, (int) $cfg['rules']['monthlyEveryDays'] ) : 30;
-		$cutoff       = gmdate( 'Y-m-d', time() - $monthly_days * DAY_IN_SECONDS );
-		$monthly_ok   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT equipment_id) FROM {$p}inspections WHERE type = 'monthly' AND inspection_date >= %s", $cutoff ) );
+		$monthly_days = GSM_Inspections_Service::cadence( 'monthly' );
+		$cutoff       = wp_date( 'Y-m-d', time() - $monthly_days * DAY_IN_SECONDS );
+		$monthly_ok   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT equipment_id) FROM {$p}inspections WHERE type = 'monthly' AND inspection_date >= %s AND equipment_id IN ( SELECT id FROM {$p}equipment )", $cutoff ) );
 		$monthly_overdue = max( 0, $total - $monthly_ok );
 
 		// 14-day scan trend (scans per calendar day).
-		$since14 = gmdate( 'Y-m-d 00:00:00', time() - 13 * DAY_IN_SECONDS );
+		$since14 = wp_date( 'Y-m-d 00:00:00', time() - 13 * DAY_IN_SECONDS );
 		$rows    = $wpdb->get_results( $wpdb->prepare( "SELECT DATE(scanned_at) d, COUNT(*) c FROM {$p}scans WHERE scanned_at >= %s GROUP BY DATE(scanned_at)", $since14 ), ARRAY_A );
 		// phpcs:enable
 		$by = array();
@@ -102,7 +101,7 @@ class GSM_Dashboard_Service {
 		}
 		$trend = array();
 		for ( $i = 13; $i >= 0; $i-- ) {
-			$day     = gmdate( 'Y-m-d', time() - $i * DAY_IN_SECONDS );
+			$day     = wp_date( 'Y-m-d', time() - $i * DAY_IN_SECONDS );
 			$trend[] = array( 'date' => $day, 'count' => isset( $by[ $day ] ) ? $by[ $day ] : 0 );
 		}
 
@@ -110,7 +109,7 @@ class GSM_Dashboard_Service {
 			'total'           => $total,
 			'scanned_30d'     => $scanned30,
 			'not_scanned_30d' => max( 0, $total - $scanned30 ),
-			'coverage_pct'    => $total > 0 ? (int) round( 100 * $scanned30 / $total ) : 0,
+			'coverage_pct'    => $total > 0 ? min( 100, (int) round( 100 * $scanned30 / $total ) ) : 0,
 			'monthly_days'    => $monthly_days,
 			'monthly_overdue' => $monthly_overdue,
 			'trend_14d'       => $trend,
@@ -132,7 +131,7 @@ class GSM_Dashboard_Service {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			"SELECT id, name, last_quarterly, next_quarterly FROM {$p}equipment
-			 WHERE next_quarterly IS NOT NULL AND next_quarterly <> ''
+			 WHERE next_quarterly IS NOT NULL
 			 ORDER BY next_quarterly ASC LIMIT 100",
 			ARRAY_A
 		);

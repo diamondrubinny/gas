@@ -209,9 +209,11 @@ class GSM_REST_SSO {
 		if ( null !== $req->get_param( 'error' ) || null === $req->get_param( 'code' ) ) {
 			$this->go( $this->landing( 'failed' ) );
 		}
-		$user = GSM_SSO::complete( (string) $req->get_param( 'code' ), (string) $req->get_param( 'state' ), $cookie );
+		$user = GSM_SSO::complete( GSM_Security::str( $req->get_param( 'code' ) ), GSM_Security::str( $req->get_param( 'state' ) ), $cookie );
 		if ( is_wp_error( $user ) ) {
-			set_transient( $ip_key, $fails + 1, 10 * MINUTE_IN_SECONDS );
+			if ( GSM_SSO::$state_ok ) {
+				set_transient( $ip_key, $fails + 1, 10 * MINUTE_IN_SECONDS );
+			}
 			$this->go( $this->landing( substr( $user->get_error_code(), 8 ) ) );
 		}
 		// Mark the session as opened through SSO.

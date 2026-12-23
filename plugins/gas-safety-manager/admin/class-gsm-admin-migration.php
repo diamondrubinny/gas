@@ -40,7 +40,7 @@ class GSM_Admin_Migration {
 	 * @return void
 	 */
 	public function handle_export_backup() {
-		if ( ! current_user_can( 'gsm_manage_all' ) ) {
+		if ( ! GSM_Auth::can_manage() ) {
 			wp_die( esc_html__( 'Not allowed.', 'gas-safety-manager' ) );
 		}
 		check_admin_referer( 'gsm_export_backup' );
@@ -140,7 +140,7 @@ class GSM_Admin_Migration {
 	 * Handle "generate key" form (admin-post).
 	 */
 	public function handle_gen_key() {
-		if ( ! current_user_can( 'gsm_manage_all' ) ) {
+		if ( ! GSM_Auth::can_manage() ) {
 			wp_die( esc_html__( 'Not allowed.', 'gas-safety-manager' ) );
 		}
 		check_admin_referer( 'gsm_gen_key' );
@@ -158,7 +158,7 @@ class GSM_Admin_Migration {
 	 * Handle "revoke key" form (admin-post).
 	 */
 	public function handle_revoke_key() {
-		if ( ! current_user_can( 'gsm_manage_all' ) ) {
+		if ( ! GSM_Auth::can_manage() ) {
 			wp_die( esc_html__( 'Not allowed.', 'gas-safety-manager' ) );
 		}
 		check_admin_referer( 'gsm_revoke_key' );
@@ -178,7 +178,7 @@ class GSM_Admin_Migration {
 	 * through the service layer via GSM_Importer.
 	 */
 	public function handle_import_file() {
-		if ( ! current_user_can( 'gsm_manage_all' ) ) {
+		if ( ! GSM_Auth::can_manage() ) {
 			wp_die( esc_html__( 'Not allowed.', 'gas-safety-manager' ) );
 		}
 		check_admin_referer( 'gsm_import_file' );
@@ -313,7 +313,7 @@ class GSM_Admin_Migration {
 	 * Render the page.
 	 */
 	public function render() {
-		if ( ! current_user_can( 'gsm_manage_all' ) ) {
+		if ( ! GSM_Auth::can_manage() ) {
 			return;
 		}
 

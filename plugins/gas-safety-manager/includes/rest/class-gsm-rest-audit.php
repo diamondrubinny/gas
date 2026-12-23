@@ -123,7 +123,7 @@ class GSM_REST_Audit {
 	 * @return WP_REST_Response
 	 */
 	public function list_entries( $req ) {
-		$entity = (string) $req->get_param( 'entity' );
+		$entity = GSM_Security::str( $req->get_param( 'entity' ) );
 		$limit  = (int) $req->get_param( 'limit' );
 		$rows   = GSM_Audit::list(
 			array(

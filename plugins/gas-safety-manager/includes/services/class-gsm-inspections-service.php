@@ -212,21 +212,39 @@ class GSM_Inspections_Service {
 	 * @param string $last_date    Inspection date (Y-m-d).
 	 * @return void
 	 */
+	/**
+	 * Days between inspections of a kind. Set in "הגדרות אתר" (the only
+	 * screen that edits it).
+	 *
+	 * @param string $kind quarterly|monthly.
+	 * @return int
+	 */
+	public static function cadence( $kind ) {
+		if ( 'monthly' === $kind ) {
+			return max( 1, (int) get_option( 'gsm_monthly_days', 30 ) );
+		}
+		return max( 1, (int) get_option( 'gsm_quarterly_days', 90 ) );
+	}
+
 	private static function advance_equipment_dates( $equipment_id, $last_date ) {
 		if ( ! class_exists( 'GSM_Equipment_Repo' ) ) {
 			return;
 		}
-		$cfg  = get_option( 'gsm_inspection_config', array() );
-		$days = 90;
-		if ( is_array( $cfg ) && isset( $cfg['rules']['quarterlyEveryDays'] ) ) {
-			$days = max( 1, (int) $cfg['rules']['quarterlyEveryDays'] );
-		}
-		$ts = $last_date ? strtotime( $last_date ) : false;
+		$days = self::cadence( 'quarterly' );
+		$ts   = $last_date ? strtotime( $last_date . ' UTC' ) : false;
 		if ( ! $ts ) {
-			$ts = current_time( 'timestamp' );
+			$ts = strtotime( current_time( 'Y-m-d' ) . ' UTC' );
 		}
 		$next = gmdate( 'Y-m-d', $ts + ( $days * DAY_IN_SECONDS ) );
 		$last = gmdate( 'Y-m-d', $ts );
+		// An older inspection (history being imported, or a late entry) must
+		// not pull the dates back: only the newest quarterly inspection
+		// decides when the next one is due.
+		$eq  = GSM_Equipment_Repo::get( $equipment_id );
+		$cur = ( is_array( $eq ) && ! empty( $eq['last_quarterly'] ) ) ? substr( (string) $eq['last_quarterly'], 0, 10 ) : '';
+		if ( '' !== $cur && '0000-00-00' !== $cur && $last < $cur ) {
+			return;
+		}
 		GSM_Equipment_Repo::update(
 			$equipment_id,
 			array(

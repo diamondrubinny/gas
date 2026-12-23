@@ -24,6 +24,63 @@ if ( ! defined( 'ABSPATH' ) ) {
 class GSM_Auth {
 
 	/**
+	 * Set by the app's own login route, which keeps the failure count itself.
+	 *
+	 * @var bool
+	 */
+	public static $app_login = false;
+
+	/**
+	 * Failed-login counter key for the caller's address.
+	 *
+	 * @return string
+	 */
+	public static function login_key() {
+		return 'gsm_login_' . md5( self::client_ip() );
+	}
+
+	/**
+	 * wp-login.php and XML-RPC accept the same passwords as the app, so the
+	 * same limit applies there: 5 failures per address per 10 minutes.
+	 * Hooked on wp_login_failed.
+	 *
+	 * @param string        $username Attempted login.
+	 * @param WP_Error|null $error    Why it failed.
+	 * @return void
+	 */
+	public static function count_failed_login( $username, $error = null ) {
+		if ( self::$app_login ) {
+			return;
+		}
+		// Asking for the second step is not a failure.
+		if ( $error instanceof WP_Error && in_array( $error->get_error_code(), array( 'gsm_2fa_required', 'gsm_login_locked', 'empty_username', 'empty_password' ), true ) ) {
+			return;
+		}
+		$k = self::login_key();
+		set_transient( $k, (int) get_transient( $k ) + 1, 10 * MINUTE_IN_SECONDS );
+	}
+
+	/**
+	 * Refuse a password login from an address that is over the limit.
+	 * Hooked on authenticate at 100, after every other check, so the answer
+	 * never depends on whether the password was right.
+	 *
+	 * @param WP_User|WP_Error|null $user     Result so far.
+	 * @param string                $username Login.
+	 * @param string                $password Password.
+	 * @return WP_User|WP_Error|null
+	 */
+	public static function limit_login( $user, $username = '', $password = '' ) {
+		if ( self::$app_login || '' === (string) $password ) {
+			return $user;
+		}
+		if ( (int) get_transient( self::login_key() ) >= 5 ) {
+			return new WP_Error( 'gsm_login_locked', __( 'יותר מדי ניסיונות. נסה שוב בעוד מספר דקות.', 'gas-safety-manager' ) );
+		}
+		return $user;
+	}
+
+	/**
 	 * Can the current user manage everything (admin)?
 	 *
 	 * @return bool

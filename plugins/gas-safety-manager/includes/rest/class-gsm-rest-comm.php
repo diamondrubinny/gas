@@ -99,9 +99,9 @@ class GSM_REST_Comm {
 		}
 		$body     = $req->get_json_params();
 		$body     = is_array( $body ) ? $body : array();
-		$audience = isset( $body['audience'] ) ? sanitize_key( (string) $body['audience'] ) : 'all';
-		$subject  = isset( $body['subject'] ) ? sanitize_text_field( (string) $body['subject'] ) : '';
-		$message  = isset( $body['message'] ) ? sanitize_textarea_field( (string) $body['message'] ) : '';
+		$audience = isset( $body['audience'] ) ? sanitize_key( GSM_Security::str( $body['audience'] ) ) : 'all';
+		$subject  = isset( $body['subject'] ) ? sanitize_text_field( GSM_Security::str( $body['subject'] ) ) : '';
+		$message  = isset( $body['message'] ) ? sanitize_textarea_field( GSM_Security::str( $body['message'] ) ) : '';
 		if ( '' === $subject || '' === $message ) {
 			return new WP_Error( 'gsm_comm_empty', __( 'יש למלא נושא ותוכן.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}

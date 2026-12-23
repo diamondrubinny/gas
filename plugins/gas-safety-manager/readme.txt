@@ -4,7 +4,7 @@ Tags: safety, equipment, inspections, hebrew, rtl
 Requires at least: 6.4
 Requires PHP: 8.2
 Tested up to: 7.1
-Stable tag: 2.24.0
+Stable tag: 2.24.1
 License: Proprietary — Technion Safety Unit
 
 Gas systems maintenance management for the Technion Safety Unit. Manages equipment, inspections, faults, and QR codes with native WordPress storage.
@@ -32,6 +32,18 @@ Pairs with the companion "Gas Safety" theme for the portal look (navy/gold, RTL,
 4. To import from Monday: open "Gas Migration", generate a key, run the console script in the portal, then revoke the key.
 
 == Changelog ==
+
+= 2.24.1 =
+* Full-system audit (docs/audit-2.24.1.md). First run of the whole test suite on MySQL 8.
+* Fixed (MySQL 8): the dashboard deadline list, the public dashboard "overdue" count and the inspection reminders all failed on a query MySQL rejects.
+* Security: the wp-admin backup/migration page now applies the mandatory-2FA policy; another site can no longer lock a visitor out of sign-in; the 5-attempt limit also covers wp-login.php and XML-RPC; the public scan log is rate limited and accepts real equipment only.
+* Faults: an update no longer resets status/priority that were not sent.
+* Text longer than its column is cut instead of failing the whole row on MySQL.
+* Inspections: importing history no longer moves the quarterly dates backwards; editing an inspection without a checklist no longer invents one; the "overdue thresholds" setting is now the one that is used.
+* Privacy requests: more places scanned, the request's own email/reason are removed when it is closed, a warning for names glued to a Hebrew prefix, failed writes are no longer counted as done.
+* Import: Excel date cells, no duplicates when the key column is not mapped, better automatic column mapping.
+* Restore points: automatic ones no longer push out manual ones.
+* Smaller fixes: site-time dates, Hebrew status labels on the scan page, QR search, reCAPTCHA key rotation, passkey reset for users without 2FA, accessible names in the inspection checklist.
 
 = 2.24.0 =
 * Inspection settings: upload a checklist from a file ("העלאת צ׳קליסט מקובץ") — Excel (XLSX), CSV or a plain text list. Accepts the system's own checklist export after editing (type, number, item), a sheet with an item column, or one item per line. Choose which checklist the items belong to when the file has no type column, and whether to replace the existing items or add to them.

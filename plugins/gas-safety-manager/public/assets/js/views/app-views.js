@@ -1451,8 +1451,9 @@
         var actions = u.is_admin ? '—' :
           '<button class="gs-btn gs-btn--sm gs-btn--ghost" data-uedit="' + u.id + '">ערוך</button> ' +
           '<button class="gs-btn gs-btn--sm gs-btn--ghost" data-ureset="' + u.id + '">איפוס סיסמה</button>' +
-          (u.twofa ? ' <button class="gs-btn gs-btn--sm gs-btn--ghost" data-u2fa="' + u.id + '" data-name="' + esc(u.name) + '">איפוס 2FA ו-Passkeys</button>' : '');
+          ((u.twofa || u.passkeys > 0) ? ' <button class="gs-btn gs-btn--sm gs-btn--ghost" data-u2fa="' + u.id + '" data-name="' + esc(u.name) + '">איפוס 2FA ו-Passkeys</button>' : '');
         if (u.twofa) badge += ' <span class="gs-pill gs-pill--ok">2FA</span>';
+        if (u.passkeys > 0) badge += ' <span class="gs-pill gs-pill--ok">Passkey</span>';
         return '<tr><td>' + esc(u.name) + badge + '</td><td>' + esc(u.email) + '</td><td>' + esc(u.role_label) + '</td><td>' + active + '</td><td>' + esc(u.last_login || '—') + '</td><td>' + actions + '</td></tr>';
       }).join('');
 
@@ -1597,7 +1598,7 @@
         if (!q) return true;
         return (String(x.equipment_name || '').toLowerCase().indexOf(q) > -1) ||
           (String(x.pi_name || '').toLowerCase().indexOf(q) > -1) ||
-          (String(x.qr_number || '').indexOf(q) > -1);
+          (String(x.qr_number || '').toLowerCase().indexOf(q) > -1);
       });
 
       var counts = {};
@@ -1846,15 +1847,28 @@
       }).catch(function (e) { btn.disabled = false; st.textContent = '✗ ' + (e.message || e); });
     }
 
-    function guessCol(fieldKey, label, headers) {
-      var lk = String(label).replace(/\s/g, '');
-      for (var i = 0; i < headers.length; i++) {
-        var h = String(headers[i]).replace(/\s/g, '');
-        if (!h) continue;
-        if (h === lk || h.indexOf(lk) > -1 || (lk.length > 1 && lk.indexOf(h) > -1)) return i;
-        if (h.toLowerCase() === String(fieldKey).toLowerCase()) return i;
-      }
-      return -1;
+    // Suggest a column for each field. Exact header matches are assigned
+    // first, then partial ones, and a column is never suggested twice: a
+    // header "מיקום" used to be preselected for both "מיקום" and "מיקום
+    // פונקציונלי", writing one column into two fields.
+    function guessAll(fields, headers) {
+      var out = {}, used = {}, keys = Object.keys(fields);
+      var norm = function (s) { return String(s).replace(/\s/g, '').toLowerCase(); };
+      var hs = headers.map(norm);
+      keys.forEach(function (fk) {
+        var lk = norm(fields[fk]), k = norm(fk);
+        for (var i = 0; i < hs.length; i++) {
+          if (hs[i] && !used[i] && (hs[i] === lk || hs[i] === k)) { out[fk] = i; used[i] = 1; return; }
+        }
+      });
+      keys.forEach(function (fk) {
+        if (out[fk] !== undefined) return;
+        var lk = norm(fields[fk]);
+        for (var i = 0; i < hs.length; i++) {
+          if (hs[i] && !used[i] && lk.length > 1 && hs[i].length > 1 && (hs[i].indexOf(lk) > -1 || lk.indexOf(hs[i]) > -1)) { out[fk] = i; used[i] = 1; return; }
+        }
+      });
+      return out;
     }
 
     function screen2() {
@@ -1870,8 +1884,9 @@
         return o;
       };
 
+      var guessed = guessAll(fields, headers);
       var mapRows = Object.keys(fields).map(function (fk) {
-        var g = guessCol(fk, fields[fk], headers);
+        var g = guessed[fk] === undefined ? -1 : guessed[fk];
         return '<div class="gs-field" style="margin:0"><label class="gs-label">' + esc(fields[fk]) +
           (fk === 'name' ? ' <span style="color:#c0392b">*</span>' : '') + '</label>' +
           '<select class="gs-input imp-map" data-field="' + fk + '">' + colOpts(g) + '</select></div>';
@@ -2452,7 +2467,7 @@
           method: 'POST',
           body: {
             rules: {
-              reminderBeforeDays: parseInt(document.getElementById('rule-rb').value, 10) || 7,
+              reminderBeforeDays: (function (v) { v = parseInt(v, 10); return isNaN(v) ? 7 : Math.max(0, v); })(document.getElementById('rule-rb').value),
               notifyAhmat: document.getElementById('rule-na').checked,
               notifyLabManager: document.getElementById('rule-nl').checked,
               notifyPI: document.getElementById('rule-np').checked,
@@ -3099,9 +3114,13 @@
           var rows = (res.locations || []).map(function (l) {
             return '<tr><td>' + esc(l.label) + '</td><td style="text-align:center">' + esc(l.rows) + '</td><td style="text-align:center">' + esc(l.matches) + '</td></tr>';
           }).join('');
+          var near = res.prefixed_rows > 0
+            ? '<div class="gs-error" role="alert" style="margin:10px 0"><strong>לבדיקה ידנית:</strong> ב-' + esc(res.prefixed_rows) + ' רשומות המזהה מופיע צמוד לאות קידומת (למשל "לדנה לוי"). הן <strong>לא</strong> מוחלפות אוטומטית, כי אותה צורה יכולה להיות שם של אדם אחר (למשל "שרון" מול "רון"). מיקומים: ' +
+              (res.prefixed || []).map(function (l) { return esc(l.label) + ' (' + esc(l.rows) + ')'; }).join(', ') + '.</div>'
+            : '';
           document.getElementById('pr-result').innerHTML =
             (rows ? '<table class="gs-table"><thead><tr><th>מיקום</th><th>רשומות</th><th>הופעות</th></tr></thead><tbody>' + rows + '</tbody></table>'
-                  : '<div class="gs-empty">לא נמצאו הופעות של המזהים.</div>') +
+                  : '<div class="gs-empty">לא נמצאו הופעות של המזהים.</div>') + near +
             (r.user_gone ? '' : '<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="pr-del-account"><span>מחק גם את חשבון המשתמש ב-WordPress (משתמשי מערכת הגזים בלבד)</span></label>') +
             '<div style="margin-top:10px"><button type="button" class="gs-btn gs-btn--danger" id="pr-apply">החלף בכינוי וסגור את הבקשה</button> ' +
             '<button type="button" class="gs-btn gs-btn--ghost" id="pr-reject">דחה את הבקשה</button></div>' +

@@ -38,7 +38,7 @@ class GSM_Faults_Service {
 	 * @param array $input Raw.
 	 * @return array
 	 */
-	public static function sanitize( $input ) {
+	public static function sanitize( $input, $for_create = true ) {
 		$clean = array();
 
 		if ( isset( $input['equipment_id'] ) ) {
@@ -58,12 +58,18 @@ class GSM_Faults_Service {
 			}
 		}
 
-		// Defaults for new faults.
-		if ( ! isset( $clean['status'] ) || '' === $clean['status'] ) {
-			$clean['status'] = 'open';
-		}
-		if ( ! isset( $clean['priority'] ) || '' === $clean['priority'] ) {
-			$clean['priority'] = 'normal';
+		// Defaults for NEW faults only. On an update, a field that was not
+		// sent (or came empty) keeps its stored value: otherwise changing the
+		// priority reopened a resolved fault, and resolving an urgent fault
+		// made it "normal".
+		foreach ( array( 'status' => 'open', 'priority' => 'normal' ) as $f => $def ) {
+			if ( ! isset( $clean[ $f ] ) || '' === $clean[ $f ] ) {
+				if ( $for_create ) {
+					$clean[ $f ] = $def;
+				} else {
+					unset( $clean[ $f ] );
+				}
+			}
 		}
 
 		return $clean;
@@ -156,7 +162,7 @@ class GSM_Faults_Service {
 		if ( ! $existing ) {
 			return new WP_Error( 'gsm_not_found', __( 'Fault not found.', 'gas-safety-manager' ), array( 'status' => 404 ) );
 		}
-		$data  = self::sanitize( $input );
+		$data  = self::sanitize( $input, false );
 		$valid = self::validate( $data, false );
 		if ( is_wp_error( $valid ) ) {
 			return $valid;

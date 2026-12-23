@@ -123,7 +123,7 @@ class GSM_REST_QR {
 		}
 
 		// Resolve equipment by token (authorization). Legacy monday_id allowed.
-		$token = isset( $body['token'] ) ? sanitize_text_field( (string) $body['token'] ) : '';
+		$token = isset( $body['token'] ) ? sanitize_text_field( GSM_Security::str( $body['token'] ) ) : '';
 		$row   = $token ? GSM_Equipment_Repo::get_by_token( $token ) : null;
 		if ( ! $row && $token && ctype_digit( $token ) ) {
 			$row = GSM_Equipment_Repo::get_by_monday_id( $token );
@@ -132,15 +132,15 @@ class GSM_REST_QR {
 			return new WP_Error( 'gsm_not_found', __( 'הציוד לא נמצא.', 'gas-safety-manager' ), array( 'status' => 404 ) );
 		}
 
-		$description = isset( $body['description'] ) ? trim( (string) $body['description'] ) : '';
+		$description = isset( $body['description'] ) ? trim( GSM_Security::str( $body['description'] ) ) : '';
 		if ( '' === $description ) {
 			return new WP_Error( 'gsm_validation', __( 'תיאור התקלה חובה.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}
 		// Length caps (defensive).
 		$description = function_exists( 'mb_substr' ) ? mb_substr( $description, 0, 2000 ) : substr( $description, 0, 2000 );
-		$reporter    = isset( $body['reporter'] ) ? (string) $body['reporter'] : '';
+		$reporter    = isset( $body['reporter'] ) ? GSM_Security::str( $body['reporter'] ) : '';
 		$reporter    = function_exists( 'mb_substr' ) ? mb_substr( $reporter, 0, 120 ) : substr( $reporter, 0, 120 );
-		$priority    = isset( $body['priority'] ) ? (string) $body['priority'] : 'normal';
+		$priority    = isset( $body['priority'] ) ? GSM_Security::str( $body['priority'] ) : 'normal';
 
 		$res = GSM_Faults_Service::create(
 			array(
@@ -250,7 +250,8 @@ class GSM_REST_QR {
 		};
 
 		// Open faults + open defects for context on the bridge page.
-		$open_faults  = GSM_Faults_Repo::count( array( 'equipment_id' => (int) $row['id'], 'status' => 'open' ) );
+		$open_faults  = GSM_Faults_Repo::count( array( 'equipment_id' => (int) $row['id'], 'status' => 'open' ) )
+			+ GSM_Faults_Repo::count( array( 'equipment_id' => (int) $row['id'], 'status' => 'in_progress' ) );
 		$open_defects = GSM_Inspections_Repo::count_open_defects( (int) $row['id'] );
 
 		return rest_ensure_response(
@@ -293,7 +294,9 @@ class GSM_REST_QR {
 	public function log_scan( $req ) {
 		$body = $req->get_json_params();
 		$eid  = isset( $body['equipment_id'] ) ? (int) $body['equipment_id'] : 0;
-		if ( $eid ) {
+		// Public route: without these two checks anyone could inflate the
+		// scan statistics or fill the table.
+		if ( $eid && ! GSM_Rate_Limit::too_many( 'scanlog', 30, 10 * MINUTE_IN_SECONDS ) && GSM_Equipment_Repo::get( $eid ) ) {
 			self::record_scan( $eid );
 		}
 		return rest_ensure_response( array( 'ok' => true ) );

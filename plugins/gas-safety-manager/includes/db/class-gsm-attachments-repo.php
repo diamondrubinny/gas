@@ -33,7 +33,7 @@ class GSM_Attachments_Repo {
 	 */
 	public static function insert( $data ) {
 		global $wpdb;
-		$wpdb->insert( self::table(), $data );
+		$wpdb->insert( self::table(), GSM_Security::fit( self::table(), $data ) );
 		return (int) $wpdb->insert_id;
 	}
 

@@ -263,9 +263,9 @@ class GSM_REST_Equipment {
 	public function assign_panels( $req ) {
 		$body      = $req->get_json_params();
 		$body      = is_array( $body ) ? $body : array();
-		$building  = isset( $body['building'] ) ? sanitize_text_field( (string) $body['building'] ) : '';
-		$faculty   = isset( $body['faculty'] ) ? sanitize_text_field( (string) $body['faculty'] ) : '';
-		$prefix    = isset( $body['prefix'] ) ? sanitize_text_field( (string) $body['prefix'] ) : '';
+		$building  = isset( $body['building'] ) ? sanitize_text_field( GSM_Security::str( $body['building'] ) ) : '';
+		$faculty   = isset( $body['faculty'] ) ? sanitize_text_field( GSM_Security::str( $body['faculty'] ) ) : '';
+		$prefix    = isset( $body['prefix'] ) ? sanitize_text_field( GSM_Security::str( $body['prefix'] ) ) : '';
 		$start     = isset( $body['start'] ) ? max( 0, (int) $body['start'] ) : 1;
 		$overwrite = ! empty( $body['overwrite'] );
 
@@ -337,10 +337,10 @@ class GSM_REST_Equipment {
 	public function assign_contact( $req ) {
 		$body     = $req->get_json_params();
 		$body     = is_array( $body ) ? $body : array();
-		$role     = isset( $body['role'] ) ? (string) $body['role'] : '';
-		$name     = isset( $body['name'] ) ? trim( sanitize_text_field( (string) $body['name'] ) ) : '';
-		$building = isset( $body['building'] ) ? sanitize_text_field( (string) $body['building'] ) : '';
-		$faculty  = isset( $body['faculty'] ) ? sanitize_text_field( (string) $body['faculty'] ) : '';
+		$role     = isset( $body['role'] ) ? GSM_Security::str( $body['role'] ) : '';
+		$name     = isset( $body['name'] ) ? trim( sanitize_text_field( GSM_Security::str( $body['name'] ) ) ) : '';
+		$building = isset( $body['building'] ) ? sanitize_text_field( GSM_Security::str( $body['building'] ) ) : '';
+		$faculty  = isset( $body['faculty'] ) ? sanitize_text_field( GSM_Security::str( $body['faculty'] ) ) : '';
 		$fields   = self::role_fields();
 		if ( ! isset( $fields[ $role ] ) || '' === $name ) {
 			return new WP_Error( 'gsm_contact_bad', __( 'חסר תפקיד או שם.', 'gas-safety-manager' ), array( 'status' => 400 ) );
@@ -390,9 +390,9 @@ class GSM_REST_Equipment {
 	public function replace_contact( $req ) {
 		$body   = $req->get_json_params();
 		$body   = is_array( $body ) ? $body : array();
-		$role   = isset( $body['role'] ) ? (string) $body['role'] : '';
-		$from   = isset( $body['from'] ) ? trim( sanitize_text_field( (string) $body['from'] ) ) : '';
-		$to     = isset( $body['to'] ) ? trim( sanitize_text_field( (string) $body['to'] ) ) : '';
+		$role   = isset( $body['role'] ) ? GSM_Security::str( $body['role'] ) : '';
+		$from   = isset( $body['from'] ) ? trim( sanitize_text_field( GSM_Security::str( $body['from'] ) ) ) : '';
+		$to     = isset( $body['to'] ) ? trim( sanitize_text_field( GSM_Security::str( $body['to'] ) ) ) : '';
 		$fields = self::role_fields();
 		if ( ! isset( $fields[ $role ] ) || '' === $from ) {
 			return new WP_Error( 'gsm_contact_bad', __( 'חסר תפקיד או שם מקור.', 'gas-safety-manager' ), array( 'status' => 400 ) );
@@ -448,13 +448,13 @@ class GSM_REST_Equipment {
 
 		$result = GSM_Equipment_Service::list(
 			array(
-				'search'   => (string) $req->get_param( 'search' ),
-				'building' => (string) $req->get_param( 'building' ),
-				'status'   => (string) $req->get_param( 'status' ),
+				'search'   => GSM_Security::str( $req->get_param( 'search' ) ),
+				'building' => GSM_Security::str( $req->get_param( 'building' ) ),
+				'status'   => GSM_Security::str( $req->get_param( 'status' ) ),
 				'limit'    => $per_page,
 				'offset'   => ( $page - 1 ) * $per_page,
-				'orderby'  => (string) $req->get_param( 'orderby' ),
-				'order'    => (string) $req->get_param( 'order' ),
+				'orderby'  => GSM_Security::str( $req->get_param( 'orderby' ) ),
+				'order'    => GSM_Security::str( $req->get_param( 'order' ) ),
 			)
 		);
 

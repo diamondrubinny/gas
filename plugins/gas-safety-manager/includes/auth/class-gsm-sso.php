@@ -37,6 +37,15 @@ class GSM_SSO {
 	const STATE_TTL = 600;
 	const COOKIE    = 'gsm_sso_state';
 
+	/**
+	 * Did the last complete() get past the state check? A callback that did
+	 * not is not counted as a failed sign-in: the URL is public, so any web
+	 * page could otherwise lock a visitor's address out by loading it.
+	 *
+	 * @var bool
+	 */
+	public static $state_ok = false;
+
 	// ------------------------------------------------------------------
 	// Settings
 	// ------------------------------------------------------------------
@@ -132,15 +141,15 @@ class GSM_SSO {
 				$c[ $k ] = $g;
 			}
 		}
-		if ( isset( $in['secret'] ) && '' !== trim( (string) $in['secret'] ) ) {
-			$s = trim( (string) $in['secret'] );
+		if ( isset( $in['secret'] ) && '' !== trim( GSM_Security::str( $in['secret'] ) ) ) {
+			$s = trim( GSM_Security::str( $in['secret'] ) );
 			if ( strlen( $s ) < 16 || strlen( $s ) > 256 || preg_match( '/\s/', $s ) ) {
 				return new WP_Error( 'gsm_sso_secret', __( 'ה-client secret אינו בפורמט תקין.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 			}
 			$c['secret'] = $s;
 		}
 		if ( isset( $in['domains'] ) ) {
-			$list = is_array( $in['domains'] ) ? $in['domains'] : preg_split( '/[\s,;]+/', (string) $in['domains'] );
+			$list = is_array( $in['domains'] ) ? $in['domains'] : preg_split( '/[\s,;]+/', GSM_Security::str( $in['domains'] ) );
 			$out  = array();
 			foreach ( (array) $list as $d ) {
 				$d = strtolower( trim( (string) $d, " \t\n\r\0\x0B@." ) );
@@ -372,6 +381,7 @@ class GSM_SSO {
 	 * @return WP_User|WP_Error
 	 */
 	public static function complete( $code, $state, $cookie ) {
+		self::$state_ok = false;
 		if ( ! self::active() ) {
 			return self::fail( 'off' );
 		}
@@ -385,7 +395,10 @@ class GSM_SSO {
 		if ( ! is_array( $st ) || ! is_string( $cookie ) || '' === $cookie || ! hash_equals( (string) $st['b'], hash( 'sha256', $cookie ) ) ) {
 			return self::fail( 'failed' );
 		}
-		$c   = self::config();
+		// From here on the request provably continues a sign-in this browser
+		// started, so a failure may count toward the lockout.
+		self::$state_ok = true;
+		$c              = self::config();
 		$res = GSM_Security::outbound_post(
 			self::base() . '/oauth2/v2.0/token',
 			array(

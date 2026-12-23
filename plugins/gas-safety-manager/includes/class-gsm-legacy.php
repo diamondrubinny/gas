@@ -113,11 +113,11 @@ class GSM_Legacy {
 		$c = self::config();
 		// A whole BI link pasted from the old portal ("…?bi=equipment&token=…"):
 		// take the token, and the host when none was given.
-		if ( isset( $in['token'] ) && false !== strpos( (string) $in['token'], '://' ) ) {
+		if ( isset( $in['token'] ) && false !== strpos( GSM_Security::str( $in['token'] ), '://' ) ) {
 			$q = array();
-			wp_parse_str( (string) wp_parse_url( trim( (string) $in['token'] ), PHP_URL_QUERY ), $q );
+			wp_parse_str( (string) wp_parse_url( trim( GSM_Security::str( $in['token'] ) ), PHP_URL_QUERY ), $q );
 			if ( empty( $in['base'] ) ) {
-				$in['base'] = (string) $in['token'];
+				$in['base'] = GSM_Security::str( $in['token'] );
 			}
 			$in['token'] = isset( $q['token'] ) && is_string( $q['token'] ) ? $q['token'] : 'x';
 		}
@@ -134,7 +134,7 @@ class GSM_Legacy {
 		if ( ! empty( $in['clear_token'] ) ) {
 			$c['token'] = '';
 		}
-		if ( isset( $in['token'] ) && '' !== trim( (string) $in['token'] ) ) {
+		if ( isset( $in['token'] ) && '' !== trim( GSM_Security::str( $in['token'] ) ) ) {
 			$t = self::clean_token( $in['token'] );
 			if ( '' === $t ) {
 				return new WP_Error( 'gsm_legacy_token', __( 'הטוקן אינו בפורמט תקין (16 תווים לפחות: אותיות באנגלית, ספרות, ‎- _ . ~).', 'gas-safety-manager' ), array( 'status' => 400 ) );
@@ -685,8 +685,16 @@ class GSM_Legacy {
 				}
 			}
 		} elseif ( 'inspections' === $set ) {
-			$hint = ( isset( $r['type'] ) ? $r['type'] : '' ) . ' ' . ( isset( $r['notes'] ) ? $r['notes'] : '' ) . ' ' . ( isset( $r['_name'] ) ? $r['_name'] : '' );
-			$r['type'] = self::pick( $hint, array( '/(רבעונ|quarter)/iu' => 'quarterly', '/(חודש|month)/iu' => 'monthly' ) );
+			$kinds = array( '/(רבעונ|quarter)/iu' => 'quarterly', '/(חודש|month)/iu' => 'monthly' );
+			$typed = self::pick( isset( $r['type'] ) ? $r['type'] : '', $kinds );
+			if ( '' === $typed ) {
+				// No usable type column: fall back to the item name, then the notes.
+				$typed = self::pick( isset( $r['_name'] ) ? $r['_name'] : '', $kinds );
+			}
+			if ( '' === $typed ) {
+				$typed = self::pick( isset( $r['notes'] ) ? $r['notes'] : '', $kinds );
+			}
+			$r['type'] = $typed;
 			if ( '' === $r['type'] ) {
 				$r['type'] = 'adhoc';
 			}

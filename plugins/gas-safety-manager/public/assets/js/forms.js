@@ -221,9 +221,9 @@
       field('שם הציוד *', 'eq-name', existing.name) +
       field('סוג הגז', 'eq-gas_type', existing.gas_type) +
       field('קטגוריה', 'eq-category', existing.category) +
-      select('סטטוס', 'eq-status', existing.status || 'active', [
+      select('סטטוס', 'eq-status', existing.id ? (existing.status || '') : 'active', (existing.id && !existing.status ? [['', '— לא הוגדר —']] : []).concat([
         ['active', 'פעיל'], ['maintenance', 'בתחזוקה'], ['faulty', 'תקול'], ['inactive', 'לא פעיל']
-      ]) +
+      ])) +
       section('מיקום') +
       field('פקולטה / יחידה', 'eq-faculty', existing.faculty) +
       field('בניין', 'eq-building', existing.building) +
@@ -254,7 +254,7 @@
     openModal(isEdit ? 'עריכת ציוד' : 'הוספת ציוד', body, function () {
       var data = {
         name: val('eq-name'), gas_type: val('eq-gas_type'), category: val('eq-category'),
-        status: val('eq-status'),
+        status: val('eq-status') || undefined,
         faculty: val('eq-faculty'), building: val('eq-building'), floor: val('eq-floor'),
         room: val('eq-room'), location: val('eq-location'), functional_loc: val('eq-functional_loc'),
         gis: val('eq-gis'),
@@ -339,7 +339,9 @@
         return { item_text: (c && c.text) ? c.text : (typeof c === 'string' ? c : ''), item_result: 'ok' };
       }).filter(function (x) { return x.item_text; });
     }
-    var items = (isEdit && existing.items && existing.items.length) ? existing.items : configItems(curType);
+    // Editing: show exactly what was recorded. An inspection saved without a
+    // checklist must not be given an invented all-"תקין" one on the next save.
+    var items = isEdit ? (existing.items || []) : configItems(curType);
 
     var checklistHtml = '<div id="gsm-checklist">' +
       items.map(function (it, i) { return checklistRow(i, it); }).join('') +
@@ -406,8 +408,8 @@
 
   function checklistRow(idx, item) {
     return '<div class="gs-checklist-row" data-idx="' + idx + '" style="display:flex;gap:8px;margin-bottom:6px;align-items:center">' +
-      '<input class="gs-input gsm-ci-text" placeholder="תיאור סעיף" value="' + esc(item.item_text || '') + '" style="flex:1">' +
-      '<select class="gs-select gsm-ci-result" style="max-width:120px">' +
+      '<input class="gs-input gsm-ci-text" placeholder="תיאור סעיף" aria-label="סעיף ' + (idx + 1) + ': תיאור" value="' + esc(item.item_text || '') + '" style="flex:1">' +
+      '<select class="gs-select gsm-ci-result" aria-label="סעיף ' + (idx + 1) + ': תוצאה" style="max-width:120px">' +
       '<option value="ok"' + (item.item_result === 'ok' ? ' selected' : '') + '>תקין</option>' +
       '<option value="defect"' + (item.item_result === 'defect' ? ' selected' : '') + '>ליקוי</option>' +
       '<option value="na"' + (item.item_result === 'na' ? ' selected' : '') + '>לא רלוונטי</option>' +

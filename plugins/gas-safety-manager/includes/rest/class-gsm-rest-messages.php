@@ -173,7 +173,7 @@ class GSM_REST_Messages {
 			return $row;
 		}
 		$b      = (array) $req->get_json_params();
-		$status = isset( $b['status'] ) ? (string) $b['status'] : '';
+		$status = isset( $b['status'] ) ? GSM_Security::str( $b['status'] ) : '';
 		if ( ! in_array( $status, GSM_Messages::FB_STATUS, true ) ) {
 			return new WP_Error( 'gsm_validation', __( 'סטטוס לא תקין.', 'gas-safety-manager' ), array( 'status' => 400 ) );
 		}

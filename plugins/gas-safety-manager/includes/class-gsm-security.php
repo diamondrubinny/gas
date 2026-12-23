@@ -21,6 +21,52 @@ if ( ! defined( 'ABSPATH' ) ) {
 class GSM_Security {
 
 	/**
+	 * Cut text values to the length of their column.
+	 *
+	 * MySQL (through wpdb) refuses a row whose text is longer than its
+	 * VARCHAR column: the whole insert/update fails. SQLite stores it, so
+	 * the problem only shows on a production server. Cutting by characters
+	 * also keeps multi-byte (Hebrew) text valid.
+	 *
+	 * @param string $table Full table name.
+	 * @param array  $row   Column => value.
+	 * @return array
+	 */
+	public static function fit( $table, $row ) {
+		global $wpdb;
+		foreach ( $row as $col => $v ) {
+			if ( ! is_string( $v ) || '' === $v ) {
+				continue;
+			}
+			$len = $wpdb->get_col_length( $table, $col );
+			if ( ! is_array( $len ) || empty( $len['length'] ) ) {
+				continue;
+			}
+			$max = (int) $len['length'];
+			if ( 'byte' === $len['type'] ) {
+				if ( strlen( $v ) > $max ) {
+					$row[ $col ] = function_exists( 'mb_strcut' ) ? mb_strcut( $v, 0, $max, 'UTF-8' ) : substr( $v, 0, $max );
+				}
+			} elseif ( function_exists( 'mb_strlen' ) ? mb_strlen( $v, 'UTF-8' ) > $max : strlen( $v ) > $max ) {
+				$row[ $col ] = function_exists( 'mb_substr' ) ? mb_substr( $v, 0, $max, 'UTF-8' ) : substr( $v, 0, $max );
+			}
+		}
+		return $row;
+	}
+
+	/**
+	 * A request value as a string. Anything that is not a scalar (an array
+	 * sent where text was expected) becomes ''. A plain (string) cast would
+	 * raise "Array to string conversion" and continue with the text "Array".
+	 *
+	 * @param mixed $v Value.
+	 * @return string
+	 */
+	public static function str( $v ) {
+		return is_scalar( $v ) ? (string) $v : '';
+	}
+
+	/**
 	 * Per-request CSP nonce ('' until a CSP is sent on this request).
 	 *
 	 * @var string

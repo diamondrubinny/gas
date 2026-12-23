@@ -13,6 +13,7 @@ function sanitize_text_field($s){ return trim( preg_replace( '/[\r\n\t ]+/', ' '
 function __($s,$d=null){ return $s; }
 function get_bloginfo($k){ return 'Site'; }
 function current_time($t){ return '2026-11-10 10:00:00'; }
+function wp_date($f,$ts=null){ return gmdate($f, null === $ts ? time() : $ts); }
 function rest_ensure_response($d){ return $d; }
 function register_rest_route($ns,$r,$a){ $GLOBALS['routes'][$r]=$a; }
 class WP_Error { public $code; function __construct($c,$m='',$d=[]){ $this->code=$c; $this->data=$d; } }

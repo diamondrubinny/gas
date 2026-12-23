@@ -168,7 +168,7 @@ class GSM_REST_DB {
 		$table   = $meta['table'];
 		$columns = $this->columns( $table );
 
-		$search = trim( (string) $req->get_param( 'search' ) );
+		$search = trim( GSM_Security::str( $req->get_param( 'search' ) ) );
 		$limit  = $req->get_param( 'limit' ) ? max( 1, min( 500, (int) $req->get_param( 'limit' ) ) ) : 50;
 		$offset = max( 0, (int) $req->get_param( 'offset' ) );
 

@@ -72,7 +72,7 @@ class GSM_REST_Attachments {
 		if ( GSM_Rate_Limit::too_many( 'att-upload', 40, 600 ) ) {
 			return GSM_Rate_Limit::error();
 		}
-		$entity    = sanitize_key( (string) $req->get_param( 'entity' ) );
+		$entity    = sanitize_key( GSM_Security::str( $req->get_param( 'entity' ) ) );
 		$entity_id = (int) $req->get_param( 'entity_id' );
 		if ( ! in_array( $entity, GSM_Attachments_Service::entities(), true ) || $entity_id <= 0 ) {
 			return new WP_Error( 'gsm_att_target', __( 'יש לציין ישות ומזהה תקינים.', 'gas-safety-manager' ), array( 'status' => 400 ) );

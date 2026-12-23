@@ -181,10 +181,10 @@ class GSM_REST_Auth {
 	public function login( $req ) {
 		$body     = $req->get_json_params();
 		$login    = isset( $body['user'] ) ? sanitize_text_field( wp_unslash( $body['user'] ) ) : '';
-		$password = isset( $body['password'] ) ? (string) $body['password'] : '';
+		$password = isset( $body['password'] ) ? GSM_Security::str( $body['password'] ) : '';
 		$remember = ! empty( $body['remember'] );
 		// Second step (TOTP or backup code), checked in the authenticate filter.
-		GSM_2FA::$code = isset( $body['code'] ) && is_scalar( $body['code'] ) ? substr( sanitize_text_field( (string) $body['code'] ), 0, 20 ) : '';
+		GSM_2FA::$code = isset( $body['code'] ) && is_scalar( $body['code'] ) ? substr( sanitize_text_field( GSM_Security::str( $body['code'] ) ), 0, 20 ) : '';
 
 		if ( '' === $login || '' === $password ) {
 			return new WP_Error( 'gsm_login_missing', __( 'יש להזין שם משתמש וסיסמה.', 'gas-safety-manager' ), array( 'status' => 400 ) );
@@ -219,6 +219,7 @@ class GSM_REST_Auth {
 			}
 		);
 
+		GSM_Auth::$app_login = true; // This route keeps the failure count itself.
 		$user = wp_signon(
 			array(
 				'user_login'    => $login,
@@ -320,7 +321,9 @@ class GSM_REST_Auth {
 		}
 		$user = GSM_Passkeys::verify( (array) $req->get_json_params() );
 		if ( is_wp_error( $user ) ) {
-			set_transient( $ip_key, $fails + 1, 10 * MINUTE_IN_SECONDS );
+			if ( GSM_Passkeys::$challenge_ok ) {
+				set_transient( $ip_key, $fails + 1, 10 * MINUTE_IN_SECONDS );
+			}
 			return $user;
 		}
 		// Same gates as the password login: active + an app role.

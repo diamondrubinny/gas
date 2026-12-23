@@ -144,8 +144,8 @@ class GSM_REST_Tools {
 	public function save_profile( $req ) {
 		$u    = wp_get_current_user();
 		$body = $req->get_json_params();
-		$name = isset( $body['name'] ) ? sanitize_text_field( (string) $body['name'] ) : '';
-		$phone = isset( $body['phone'] ) ? sanitize_text_field( (string) $body['phone'] ) : '';
+		$name = isset( $body['name'] ) ? sanitize_text_field( GSM_Security::str( $body['name'] ) ) : '';
+		$phone = isset( $body['phone'] ) ? sanitize_text_field( GSM_Security::str( $body['phone'] ) ) : '';
 
 		if ( '' !== $name ) {
 			wp_update_user( array( 'ID' => $u->ID, 'display_name' => $name ) );
@@ -156,7 +156,7 @@ class GSM_REST_Tools {
 
 		// Avatar: a single emoji (store a short string only).
 		if ( isset( $body['avatar'] ) ) {
-			$av = sanitize_text_field( (string) $body['avatar'] );
+			$av = sanitize_text_field( GSM_Security::str( $body['avatar'] ) );
 			if ( function_exists( 'mb_substr' ) ) {
 				$av = mb_substr( $av, 0, 4 );
 			}
@@ -177,7 +177,7 @@ class GSM_REST_Tools {
 		global $wpdb;
 		$u      = wp_get_current_user();
 		$body   = $req->get_json_params();
-		$reason = isset( $body['reason'] ) ? sanitize_textarea_field( (string) $body['reason'] ) : '';
+		$reason = isset( $body['reason'] ) ? sanitize_textarea_field( GSM_Security::str( $body['reason'] ) ) : '';
 
 		// Record the request.
 		$wpdb->insert(
