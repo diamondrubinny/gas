@@ -9,6 +9,10 @@
 # Env:
 #   WP_TEST_PASS   admin password for the test site (required)
 #   WP_VERSION     WordPress version to install (default: latest)
+#   WP_DB          sqlite (default) or mysql. With mysql, set WP_DB_HOST
+#                  (e.g. 127.0.0.1:3306), WP_DB_NAME, WP_DB_USER, WP_DB_PASS.
+#                  Production runs on MySQL/MariaDB, so the suite is also run
+#                  against a real MySQL server.
 #
 # The site is for local testing only. Never point it at real data.
 set -euo pipefail
@@ -43,15 +47,21 @@ WP="php $CACHE/wp-cli.phar --path=$SITE --allow-root --quiet"
 if [ ! -f "$SITE/wp-config.php" ]; then
   mkdir -p "$SITE"
   tar xzf "$CACHE/wordpress-${WP_VERSION}.tar.gz" -C "$SITE" --strip-components=1
-  unzip -q -o "$CACHE/sqlite.zip" -d "$SITE/wp-content/plugins/"
-  SQLITE_DIR="$SITE/wp-content/plugins/sqlite-database-integration"
-  sed -e "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$SQLITE_DIR#" \
-      -e "s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" \
-      "$SQLITE_DIR/db.copy" > "$SITE/wp-content/db.php"
+  if [ "${WP_DB:-sqlite}" != "mysql" ]; then
+    unzip -q -o "$CACHE/sqlite.zip" -d "$SITE/wp-content/plugins/"
+    SQLITE_DIR="$SITE/wp-content/plugins/sqlite-database-integration"
+    sed -e "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$SQLITE_DIR#" \
+        -e "s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" \
+        "$SQLITE_DIR/db.copy" > "$SITE/wp-content/db.php"
+  fi
   ln -sfn "$REPO/plugins/gas-safety-manager" "$SITE/wp-content/plugins/gas-safety-manager"
   ln -sfn "$REPO/themes/gas-safety-theme" "$SITE/wp-content/themes/gas-safety-theme"
 
-  $WP config create --dbname=wp --dbuser=unused --dbpass=unused --skip-check
+  if [ "${WP_DB:-sqlite}" = "mysql" ]; then
+    $WP config create --dbname="${WP_DB_NAME:?}" --dbuser="${WP_DB_USER:?}" --dbpass="${WP_DB_PASS:?}" --dbhost="${WP_DB_HOST:-127.0.0.1}" --dbcharset=utf8mb4
+  else
+    $WP config create --dbname=wp --dbuser=unused --dbpass=unused --skip-check
+  fi
   # Keep the site exactly at WP_VERSION and free of background work: an
   # outdated core (e.g. 6.4.5) otherwise auto-updates itself from WP-Cron in
   # the middle of a test run, blocking the server for a minute.
