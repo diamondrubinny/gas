@@ -220,8 +220,8 @@ class GSM_REST_QR {
 		if ( GSM_Rate_Limit::too_many( 'qr-lookup', 60, 300 ) ) {
 			return GSM_Rate_Limit::error();
 		}
-		$miss_key = 'gsm_rl_' . md5( 'qr-miss|' . GSM_Rate_Limit::client_ip() );
-		if ( (int) get_transient( $miss_key ) >= 20 ) {
+		$miss = GSM_Rate_Limit::bucket( 'qr-miss' );
+		if ( GSM_Rate_Limit::peek( $miss, 600 ) >= 20 ) {
 			return GSM_Rate_Limit::error();
 		}
 
@@ -231,7 +231,7 @@ class GSM_REST_QR {
 			$row = GSM_Equipment_Repo::get_by_monday_id( $code );
 		}
 		if ( ! $row ) {
-			set_transient( $miss_key, (int) get_transient( $miss_key ) + 1, 600 );
+			GSM_Rate_Limit::bump( $miss, 600 );
 			return new WP_Error(
 				'gsm_not_found',
 				__( 'הציוד לא נמצא. ייתכן שקוד ה-QR אינו מעודכן.', 'gas-safety-manager' ),

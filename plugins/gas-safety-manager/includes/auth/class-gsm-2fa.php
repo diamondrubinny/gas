@@ -110,6 +110,10 @@ class GSM_2FA {
 		if ( class_exists( 'GSM_SSO' ) && get_current_user_id() === (int) $user->ID && GSM_SSO::session_is_sso( $user->ID ) ) {
 			return false;
 		}
+		// Signed in with a passkey: device + user verification, two factors.
+		if ( class_exists( 'GSM_SSO' ) && get_current_user_id() === (int) $user->ID && GSM_SSO::session_has( $user->ID, 'gsm_passkey' ) ) {
+			return false;
+		}
 		return true;
 	}
 
@@ -262,7 +266,7 @@ class GSM_2FA {
 	 * @return bool
 	 */
 	public static function locked( $uid ) {
-		return (int) get_transient( 'gsm_2fa_fail_' . (int) $uid ) >= self::MAX_FAILS;
+		return GSM_Rate_Limit::peek( '2fa|' . (int) $uid, self::LOCK_SECONDS ) >= self::MAX_FAILS;
 	}
 
 	/**
@@ -271,9 +275,8 @@ class GSM_2FA {
 	 * @param int $uid User id.
 	 */
 	private static function fail( $uid ) {
-		$k = 'gsm_2fa_fail_' . (int) $uid;
-		$n = (int) get_transient( $k ) + 1;
-		set_transient( $k, $n, self::LOCK_SECONDS );
+		// Already counted in verify(), before the code was checked.
+		$n = GSM_Rate_Limit::peek( '2fa|' . (int) $uid, self::LOCK_SECONDS );
 		if ( self::MAX_FAILS === $n && class_exists( 'GSM_Audit' ) ) {
 			$u = get_userdata( (int) $uid );
 			GSM_Audit::log( 'security', 'user', (int) $uid, $u ? $u->display_name : '', 'אימות דו-שלבי ננעל ל-15 דקות אחרי 5 קודים שגויים' );
@@ -294,7 +297,13 @@ class GSM_2FA {
 	public static function verify( $uid, $code ) {
 		$uid  = (int) $uid;
 		$code = trim( (string) $code );
-		if ( self::locked( $uid ) || '' === $code ) {
+		if ( '' === $code ) {
+			return false;
+		}
+		// Count first, in one database statement, then check: codes sent
+		// together cannot all slip past the limit.
+		if ( GSM_Rate_Limit::bump( '2fa|' . $uid, self::LOCK_SECONDS ) > self::MAX_FAILS ) {
+			GSM_Rate_Limit::drop( '2fa|' . $uid, self::LOCK_SECONDS );
 			return false;
 		}
 		$digits = preg_replace( '/\s+/', '', $code );
@@ -304,7 +313,7 @@ class GSM_2FA {
 			// Each time step is accepted once (replay protection).
 			if ( $step && $step > (int) get_user_meta( $uid, self::META_LAST, true ) ) {
 				update_user_meta( $uid, self::META_LAST, $step );
-				delete_transient( 'gsm_2fa_fail_' . $uid );
+				GSM_Rate_Limit::clear( '2fa|' . $uid );
 				return true;
 			}
 			self::fail( $uid );
@@ -319,7 +328,7 @@ class GSM_2FA {
 				if ( wp_check_password( $norm, $h ) ) {
 					unset( $hashes[ $i ] );
 					update_user_meta( $uid, self::META_BACKUP, array_values( $hashes ) );
-					delete_transient( 'gsm_2fa_fail_' . $uid );
+					GSM_Rate_Limit::clear( '2fa|' . $uid );
 					if ( class_exists( 'GSM_Audit' ) ) {
 						$u = get_userdata( $uid );
 						GSM_Audit::log( 'security', 'user', $uid, $u ? $u->display_name : '', 'נעשה שימוש בקוד גיבוי לאימות דו-שלבי (נותרו ' . count( $hashes ) . ')' );
@@ -450,7 +459,7 @@ class GSM_2FA {
 		update_user_meta( $uid, self::META_LAST, $step );
 		update_user_meta( $uid, self::META_SINCE, current_time( 'mysql' ) );
 		delete_user_meta( $uid, self::META_PENDING );
-		delete_transient( 'gsm_2fa_fail_' . $uid );
+		GSM_Rate_Limit::clear( '2fa|' . $uid );
 		$codes = self::new_backup_codes( $uid );
 		// Application passwords skip the second step: remove existing ones.
 		if ( class_exists( 'WP_Application_Passwords' ) ) {
@@ -507,7 +516,7 @@ class GSM_2FA {
 		foreach ( array( self::META_SECRET, self::META_PENDING, self::META_BACKUP, self::META_LAST, self::META_SINCE ) as $m ) {
 			delete_user_meta( (int) $uid, $m );
 		}
-		delete_transient( 'gsm_2fa_fail_' . (int) $uid );
+		GSM_Rate_Limit::clear( '2fa|' . (int) $uid );
 	}
 
 	/**
@@ -526,6 +535,10 @@ class GSM_2FA {
 			'setup_required'   => self::setup_required( $user ),
 			'is_manager'       => user_can( $user, 'gsm_manage_all' ),
 			'bypassed'         => self::disabled(),
+			// Managers only: lets them check the server sees each visitor's
+			// own address (behind a proxy everyone would share one).
+			'client_ip'        => user_can( $user, 'gsm_manage_all' ) ? GSM_Rate_Limit::client_ip() : '',
+			'proxy_trusted'    => user_can( $user, 'gsm_manage_all' ) && (bool) GSM_Rate_Limit::trusted_proxies(),
 		);
 	}
 }

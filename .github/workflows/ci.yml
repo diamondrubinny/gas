@@ -126,6 +126,9 @@ jobs:
           WP_DB_USER: gas
         run: scripts/setup-test-wp.sh "$RUNNER_TEMP/wp" 8899
       - name: All integration tests, and no database error anywhere
+        env:
+          # Lets open-items-test.php send simultaneous sign-ins to the server.
+          GSM_TEST_BASE: http://127.0.0.1:8899
         run: |
           fail=0
           for f in tests/integration/*.php; do
@@ -206,6 +209,10 @@ jobs:
         run: php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file tests/integration/checklist-import-test.php
       - name: "Integration — full-system audit fixes (faults, lengths, dates, lockout, privacy, restore points)"
         run: php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file tests/integration/audit-fixes-test.php
+      - name: Integration — open items (atomic login counter, proxy address, SSO admins, passkey policy)
+        env:
+          GSM_TEST_BASE: http://127.0.0.1:8899
+        run: php "$RUNNER_TEMP/wp/cache/wp-cli.phar" --allow-root --path="$RUNNER_TEMP/wp/site" eval-file tests/integration/open-items-test.php
       - name: Public dashboard test
         run: node tests/public-dashboard-test.js plugins/gas-safety-manager/public/gas-public-dashboard.html
       - name: End-to-end (CSP, all screens, actions, attachments, bridge)

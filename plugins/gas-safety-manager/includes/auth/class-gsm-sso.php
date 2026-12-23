@@ -65,6 +65,7 @@ class GSM_SSO {
 			'secret'       => isset( $c['secret'] ) ? (string) $c['secret'] : '',
 			'domains'      => isset( $c['domains'] ) && is_array( $c['domains'] ) ? array_values( $c['domains'] ) : array(),
 			'auto_create'  => ! empty( $c['auto_create'] ),
+			'allow_admins' => ! empty( $c['allow_admins'] ),
 			'default_role' => isset( $c['default_role'] ) && in_array( $c['default_role'], array( 'lab_manager', 'pi', 'ahmat' ), true ) ? $c['default_role'] : 'pi',
 		);
 	}
@@ -83,6 +84,7 @@ class GSM_SSO {
 			'has_secret'   => '' !== $c['secret'],
 			'domains'      => $c['domains'],
 			'auto_create'  => $c['auto_create'],
+			'allow_admins' => $c['allow_admins'],
 			'default_role' => $c['default_role'],
 			'redirect_uri' => self::redirect_uri(),
 			'https'        => 'https' === strtolower( (string) wp_parse_url( home_url(), PHP_URL_SCHEME ) ),
@@ -173,6 +175,9 @@ class GSM_SSO {
 		if ( ! empty( $in['clear'] ) ) {
 			$c['secret']  = '';
 			$c['enabled'] = false;
+		}
+		if ( isset( $in['allow_admins'] ) ) {
+			$c['allow_admins'] = (bool) $in['allow_admins'];
 		}
 		if ( isset( $in['enabled'] ) ) {
 			$c['enabled'] = (bool) $in['enabled'];
@@ -366,6 +371,7 @@ class GSM_SSO {
 			'nouser'   => __( 'אין לחשבון הזה משתמש במערכת. פנו למנהל המערכת.', 'gas-safety-manager' ),
 			'blocked'  => __( 'החשבון שלך הושבת. פנה למנהל.', 'gas-safety-manager' ),
 			'norole'   => __( 'אין לך הרשאה לגשת למערכת. פנה למנהל.', 'gas-safety-manager' ),
+			'admin'    => __( 'כניסה ארגונית אינה מותרת לחשבון מנהל WordPress. היכנסו עם סיסמה.', 'gas-safety-manager' ),
 			'mismatch' => __( 'המשתמש במערכת מקושר לחשבון ארגוני אחר. פנו למנהל המערכת.', 'gas-safety-manager' ),
 			'off'      => __( 'כניסה ארגונית אינה פעילה.', 'gas-safety-manager' ),
 		);
@@ -451,8 +457,17 @@ class GSM_SSO {
 				if ( '' !== $linked && ! hash_equals( $linked, $oid ) ) {
 					return self::fail( 'mismatch' ); // Same address, different directory object.
 				}
+				if ( self::is_site_admin( $user ) && ! $c['allow_admins'] ) {
+					return self::fail( 'admin' ); // Not linked either.
+				}
 				update_user_meta( $user->ID, self::META_OID, $oid );
 			}
+		}
+		// A WordPress administrator controls the whole site. Whoever assigns
+		// sign-in names in the directory could otherwise become one just by
+		// holding the same address, so this needs an explicit opt-in.
+		if ( $user && self::is_site_admin( $user ) && ! $c['allow_admins'] ) {
+			return self::fail( 'admin' );
 		}
 		if ( ! $user ) {
 			if ( ! $c['auto_create'] || empty( $c['domains'] ) ) {
@@ -488,12 +503,33 @@ class GSM_SSO {
 	}
 
 	/**
+	 * Does the account control the WordPress site itself (not only this system)?
+	 *
+	 * @param WP_User $user User.
+	 * @return bool
+	 */
+	public static function is_site_admin( $user ) {
+		return user_can( $user, 'manage_options' ) || ( is_multisite() && is_super_admin( $user->ID ) );
+	}
+
+	/**
 	 * Was the current session opened through SSO?
 	 *
 	 * @param int $uid User id.
 	 * @return bool
 	 */
 	public static function session_is_sso( $uid ) {
+		return self::session_has( $uid, 'gsm_sso' );
+	}
+
+	/**
+	 * Does the current session carry a mark set when it was opened?
+	 *
+	 * @param int    $uid  User ID.
+	 * @param string $mark Mark name.
+	 * @return bool
+	 */
+	public static function session_has( $uid, $mark ) {
 		if ( ! function_exists( 'wp_get_session_token' ) || ! class_exists( 'WP_Session_Tokens' ) ) {
 			return false;
 		}
@@ -502,7 +538,7 @@ class GSM_SSO {
 			return false;
 		}
 		$s = WP_Session_Tokens::get_instance( (int) $uid )->get( $token );
-		return is_array( $s ) && ! empty( $s['gsm_sso'] );
+		return is_array( $s ) && ! empty( $s[ $mark ] );
 	}
 
 	/**

@@ -4,7 +4,7 @@ Tags: safety, equipment, inspections, hebrew, rtl
 Requires at least: 6.4
 Requires PHP: 8.2
 Tested up to: 7.1
-Stable tag: 2.24.1
+Stable tag: 2.24.2
 License: Proprietary — Technion Safety Unit
 
 Gas systems maintenance management for the Technion Safety Unit. Manages equipment, inspections, faults, and QR codes with native WordPress storage.
@@ -32,6 +32,15 @@ Pairs with the companion "Gas Safety" theme for the portal look (navy/gold, RTL,
 4. To import from Monday: open "Gas Migration", generate a key, run the console script in the portal, then revoke the key.
 
 == Changelog ==
+
+= 2.24.2 =
+* Closes the open items of the 2.24.1 audit.
+* Sign-in limit: attempts are counted atomically in the database before the password is checked, so requests sent together can no longer pass the 5-attempt limit. One counter for password, passkey, SSO, wp-login.php and XML-RPC.
+* Behind a reverse proxy / CDN: define GSM_TRUSTED_PROXIES in wp-config.php (addresses or CIDR) so the limit follows each visitor's own address. The security screen shows managers the address the server sees. Off by default.
+* SSO: a WordPress administrator account can sign in through the identity provider only when "allow WordPress administrators" is switched on.
+* A passkey sign-in now satisfies the "two-factor required for managers" policy.
+* Pull from the old system: log times given as Unix seconds/milliseconds or day-first dates are read correctly; a pull whose connection was closed by a gateway keeps running and the screen follows it to the end.
+* Restore points: a snapshot larger than the database's max_allowed_packet is refused with a message that names the setting.
 
 = 2.24.1 =
 * Full-system audit (docs/audit-2.24.1.md). First run of the whole test suite on MySQL 8.

@@ -200,9 +200,7 @@ class GSM_REST_SSO {
 		$cookie = isset( $_COOKIE[ GSM_SSO::COOKIE ] ) ? sanitize_text_field( wp_unslash( $_COOKIE[ GSM_SSO::COOKIE ] ) ) : '';
 		$this->cookie( '' );
 		// Same failure counter as the other sign-in methods.
-		$ip_key = 'gsm_login_' . md5( GSM_Auth::client_ip() );
-		$fails  = (int) get_transient( $ip_key );
-		if ( $fails >= 5 ) {
+		if ( GSM_Auth::login_locked() ) {
 			$this->go( $this->landing( 'failed' ) );
 		}
 		// The user cancelled at Microsoft, or Microsoft reported an error.
@@ -211,8 +209,11 @@ class GSM_REST_SSO {
 		}
 		$user = GSM_SSO::complete( GSM_Security::str( $req->get_param( 'code' ) ), GSM_Security::str( $req->get_param( 'state' ) ), $cookie );
 		if ( is_wp_error( $user ) ) {
+			// Counted only when the request continued a sign-in this browser
+			// started (a single-use state): the URL is public, and a page
+			// that merely loads it must not touch the visitor's count.
 			if ( GSM_SSO::$state_ok ) {
-				set_transient( $ip_key, $fails + 1, 10 * MINUTE_IN_SECONDS );
+				GSM_Auth::login_hit();
 			}
 			$this->go( $this->landing( substr( $user->get_error_code(), 8 ) ) );
 		}
@@ -228,7 +229,7 @@ class GSM_REST_SSO {
 		wp_set_current_user( $user->ID );
 		/** This action is documented in wp-includes/user.php */
 		do_action( 'wp_login', $user->user_login, $user ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core hook, fired like wp_signon() does.
-		delete_transient( $ip_key );
+		GSM_Auth::login_reset();
 		update_user_meta( $user->ID, 'gsm_last_login', current_time( 'mysql' ) );
 		if ( class_exists( 'GSM_Audit' ) ) {
 			GSM_Audit::log( 'security', 'user', (int) $user->ID, $user->display_name, 'כניסה ארגונית (SSO)' );

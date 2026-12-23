@@ -23,47 +23,90 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class GSM_Auth {
 
-	/**
-	 * Set by the app's own login route, which keeps the failure count itself.
-	 *
-	 * @var bool
-	 */
-	public static $app_login = false;
+	const LOGIN_MAX    = 5;   // Failed sign-ins per address per window.
+	const LOGIN_WINDOW = 600; // Seconds.
 
 	/**
-	 * Failed-login counter key for the caller's address.
+	 * Attempt number of the password check now in progress (0 = none).
+	 *
+	 * @var int
+	 */
+	private static $attempt = 0;
+
+	/**
+	 * Counter name for the caller's address.
 	 *
 	 * @return string
 	 */
 	public static function login_key() {
-		return 'gsm_login_' . md5( self::client_ip() );
+		return 'login|' . self::client_ip();
 	}
 
 	/**
-	 * wp-login.php and XML-RPC accept the same passwords as the app, so the
-	 * same limit applies there: 5 failures per address per 10 minutes.
-	 * Hooked on wp_login_failed.
+	 * Count a sign-in attempt BEFORE it is checked, atomically. Counting
+	 * afterwards let requests sent together all pass the same check.
 	 *
-	 * @param string        $username Attempted login.
-	 * @param WP_Error|null $error    Why it failed.
+	 * @return int Attempts in this window, this one included.
+	 */
+	public static function login_hit() {
+		return GSM_Rate_Limit::bump( self::login_key(), self::LOGIN_WINDOW );
+	}
+
+	/**
+	 * The attempt was not a failure (it succeeded, or never really started).
+	 *
 	 * @return void
 	 */
-	public static function count_failed_login( $username, $error = null ) {
-		if ( self::$app_login ) {
-			return;
-		}
-		// Asking for the second step is not a failure.
-		if ( $error instanceof WP_Error && in_array( $error->get_error_code(), array( 'gsm_2fa_required', 'gsm_login_locked', 'empty_username', 'empty_password' ), true ) ) {
-			return;
-		}
-		$k = self::login_key();
-		set_transient( $k, (int) get_transient( $k ) + 1, 10 * MINUTE_IN_SECONDS );
+	public static function login_unhit() {
+		GSM_Rate_Limit::drop( self::login_key(), self::LOGIN_WINDOW );
 	}
 
 	/**
-	 * Refuse a password login from an address that is over the limit.
-	 * Hooked on authenticate at 100, after every other check, so the answer
-	 * never depends on whether the password was right.
+	 * Failed attempts so far in this window.
+	 *
+	 * @return int
+	 */
+	public static function login_fails() {
+		return max( 0, GSM_Rate_Limit::peek( self::login_key(), self::LOGIN_WINDOW ) );
+	}
+
+	/**
+	 * Is the caller's address over the limit?
+	 *
+	 * @return bool
+	 */
+	public static function login_locked() {
+		return self::login_fails() >= self::LOGIN_MAX;
+	}
+
+	/**
+	 * Forget the failures of the caller's address (full, successful sign-in).
+	 *
+	 * @return void
+	 */
+	public static function login_reset() {
+		GSM_Rate_Limit::clear( self::login_key() );
+	}
+
+	/**
+	 * Every password check (the app, wp-login.php, XML-RPC) goes through
+	 * the `authenticate` filter. Priority 1: count the attempt first.
+	 *
+	 * @param WP_User|WP_Error|null $user     Result so far.
+	 * @param string                $username Login.
+	 * @param string                $password Password.
+	 * @return WP_User|WP_Error|null
+	 */
+	public static function attempt_begin( $user, $username = '', $password = '' ) {
+		// No password: recognized by an existing cookie, not a sign-in.
+		self::$attempt = '' === (string) $password ? 0 : self::login_hit();
+		return $user;
+	}
+
+	/**
+	 * Priority 100, after every other check: refuse when over the limit (so
+	 * the answer never depends on whether the password was right), and give
+	 * the count back when the attempt was not a failure.
 	 *
 	 * @param WP_User|WP_Error|null $user     Result so far.
 	 * @param string                $username Login.
@@ -71,11 +114,19 @@ class GSM_Auth {
 	 * @return WP_User|WP_Error|null
 	 */
 	public static function limit_login( $user, $username = '', $password = '' ) {
-		if ( self::$app_login || '' === (string) $password ) {
+		$n             = self::$attempt;
+		self::$attempt = 0;
+		if ( ! $n ) {
 			return $user;
 		}
-		if ( (int) get_transient( self::login_key() ) >= 5 ) {
+		if ( $n > self::LOGIN_MAX ) {
+			self::login_unhit(); // Refused, not checked: do not extend the count.
 			return new WP_Error( 'gsm_login_locked', __( 'יותר מדי ניסיונות. נסה שוב בעוד מספר דקות.', 'gas-safety-manager' ) );
+		}
+		// Right password (possibly waiting for the second step, or a
+		// deactivated account): not a failed guess.
+		if ( $user instanceof WP_User || ( is_wp_error( $user ) && in_array( $user->get_error_code(), array( 'gsm_2fa_required', 'gsm_inactive', 'gsm_2fa_locked' ), true ) ) ) {
+			self::login_unhit();
 		}
 		return $user;
 	}
@@ -321,7 +372,6 @@ class GSM_Auth {
 	 * @return string
 	 */
 	public static function client_ip() {
-		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		return $ip;
+		return GSM_Rate_Limit::client_ip();
 	}
 }

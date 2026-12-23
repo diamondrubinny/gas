@@ -31,7 +31,19 @@ class WP_REST_Request implements ArrayAccess {
 class GSM_Auth { static function require_manage(){ return true; } }
 class GSM_Audit { static function log(...$a){ $GLOBALS['audit'][]=$a; } }
 class GSM_Security { static function str($v){ return is_scalar($v) ? (string) $v : ''; } }
-class FakeDB { public $prefix='wp_'; function get_var($q){ return 5; } function get_results($q,$o=null){ return []; } function prepare($q,...$a){ return $q; } }
+// The rate limiter counts in the options table: keep those counters in memory.
+class FakeDB {
+  public $prefix='wp_'; public $options='wp_options'; public $ct=[];
+  function prepare($q,...$a){ $a = (1 === count($a) && is_array($a[0])) ? $a[0] : $a; return vsprintf( str_replace( '%s', "'%s'", $q ), $a ); }
+  private function key($q){ return preg_match( "/option_name = '([^']*)'/", $q, $m ) ? $m[1] : ( preg_match( "/VALUES \\('([^']*)'/", $q, $m ) ? $m[1] : '' ); }
+  function query($q){ $k=$this->key($q);
+    if ( 0 === strpos($q,'UPDATE') ) { if ( ! isset($this->ct[$k]) ) return 0; $this->ct[$k] += ( false !== strpos($q,'- 1') ? -1 : 1 ); return 1; }
+    if ( 0 === strpos($q,'INSERT') ) { if ( isset($this->ct[$k]) ) return false; $this->ct[$k]=1; return 1; }
+    return 0; }
+  function get_var($q){ if ( false !== strpos($q,'wp_options') ) { return $this->ct[$this->key($q)] ?? null; } return 5; }
+  function get_results($q,$o=null){ return []; }
+  function suppress_errors($v=true){ return false; }
+}
 $GLOBALS['wpdb'] = new FakeDB();
 class ExportReached extends Exception {}
 class GSM_Equipment_Repo { static function list($a){ throw new ExportReached('equipment'); } }
@@ -41,7 +53,7 @@ require $argv[1].'/includes/rest/class-gsm-rest-bi.php';
 
 $pass=0; $fail=0;
 function t($name,$ok){ global $pass,$fail; if($ok){$pass++; echo "PASS $name\n";} else {$fail++; echo "FAIL $name\n";} }
-function resetRL(){ $GLOBALS['trans']=[]; }
+function resetRL(){ $GLOBALS['trans']=[]; $GLOBALS['wpdb']->ct=[]; }
 
 $bi = new GSM_REST_BI(); $bi->register_routes();
 t('routes public-token registered', isset($GLOBALS['routes']['/bi/public-token'], $GLOBALS['routes']['/bi/public-token/rotate']));

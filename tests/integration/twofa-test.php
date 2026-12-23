@@ -30,7 +30,7 @@ $code_now = function ( $b32, $offset = 0 ) {
 	return GSM_2FA::hotp( GSM_2FA::b32_decode( $b32 ), (int) floor( time() / 30 ) + $offset );
 };
 $clear_ip = function () {
-	delete_transient( 'gsm_login_' . md5( GSM_Auth::client_ip() ) );
+	GSM_Auth::login_reset();
 };
 
 // --- RFC 4226 / 6238 vectors (SHA-1, key "12345678901234567890") -------
@@ -95,7 +95,7 @@ try {
 	$t( 'replay: the same code is refused', 401 === $r->get_status() );
 	$r = $rest( 'POST', '/gas/v1/auth/login', array( 'user' => 'tf-' . $tag, 'password' => $pass, 'code' => $code_now( $s['secret'], 0 ) ) );
 	$t( 'an older step than the last used one is refused', 401 === $r->get_status() );
-	delete_transient( 'gsm_2fa_fail_' . $uid );
+	GSM_Rate_Limit::clear( '2fa|' . $uid );
 	$clear_ip();
 
 	// Core path (wp-login.php / XML-RPC use wp_authenticate).
@@ -118,7 +118,7 @@ try {
 	$t( 'backup code works once only', 401 === $r->get_status() && 7 === GSM_2FA::backup_left( $uid ) );
 
 	// Lockout.
-	delete_transient( 'gsm_2fa_fail_' . $uid );
+	GSM_Rate_Limit::clear( '2fa|' . $uid );
 	for ( $i = 0; $i < 5; $i++ ) {
 		$clear_ip();
 		$rest( 'POST', '/gas/v1/auth/login', array( 'user' => 'tf-' . $tag, 'password' => $pass, 'code' => '00000' . $i ) );
@@ -128,7 +128,7 @@ try {
 	$r = $rest( 'POST', '/gas/v1/auth/login', array( 'user' => 'tf-' . $tag, 'password' => $pass, 'code' => $code_now( $s['secret'] ) ) );
 	$t( '5 wrong codes lock the second step (even a right code, 429)', 429 === $r->get_status() && 'gsm_2fa_locked' === $r->get_data()['code'] );
 	$t( 'lockout written to the audit log', (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}gas_audit WHERE action = 'security' AND entity_id = %d AND summary LIKE %s", $uid, '%ננעל%' ) ) >= 1 );
-	delete_transient( 'gsm_2fa_fail_' . $uid );
+	GSM_Rate_Limit::clear( '2fa|' . $uid );
 	$clear_ip();
 
 	// Emergency constant is honoured by disabled() (cannot define here; check the code path).
@@ -158,7 +158,7 @@ try {
 	$rest( 'POST', '/gas/v1/2fa/policy', array( 'require_managers' => false ) );
 	$t( 'disable needs the password', 400 === $rest( 'POST', '/gas/v1/2fa/disable', array( 'password' => 'nope', 'code' => $code_now( $s['secret'] ) ) )->get_status() && GSM_2FA::enabled( $uid ) );
 	$t( 'disable needs a valid code', 400 === $rest( 'POST', '/gas/v1/2fa/disable', array( 'password' => $pass, 'code' => '000000' === $code_now( $s['secret'] ) ? '111111' : '000000' ) )->get_status() && GSM_2FA::enabled( $uid ) );
-	delete_transient( 'gsm_2fa_fail_' . $uid );
+	GSM_Rate_Limit::clear( '2fa|' . $uid );
 	$r = $rest( 'POST', '/gas/v1/2fa/backup-codes', array( 'code' => $code_now( $s['secret'] ) ) );
 	$t( 'new backup codes replace the old ones', 200 === $r->get_status() && 8 === GSM_2FA::backup_left( $uid ) && ! in_array( $backup[1], $r->get_data()['backup_codes'], true ) );
 
@@ -178,7 +178,7 @@ try {
 	require_once ABSPATH . 'wp-admin/includes/user.php';
 	foreach ( array( $uid, isset( $uid2 ) ? $uid2 : 0, isset( $uid3 ) ? $uid3 : 0 ) as $u ) {
 		if ( $u && ! is_wp_error( $u ) ) {
-			delete_transient( 'gsm_2fa_fail_' . $u );
+			GSM_Rate_Limit::clear( '2fa|' . $u );
 			wp_delete_user( $u );
 		}
 	}

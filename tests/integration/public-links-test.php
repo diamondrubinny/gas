@@ -29,7 +29,7 @@ $admin  = (int) $admins[0];
 $before = get_option( GSM_REST_BI::LINKS_OPTION, null );
 delete_option( GSM_REST_BI::LINKS_OPTION );
 foreach ( array( 'bi-public', 'bi-data', 'bi-ical' ) as $k ) {
-	delete_transient( 'gsm_rl_' . md5( $k . '|' . GSM_Rate_Limit::client_ip() ) );
+	GSM_Rate_Limit::clear( GSM_Rate_Limit::bucket( $k ) );
 }
 $uid = wp_insert_user( array( 'user_login' => 'pl-' . wp_generate_password( 5, false ), 'user_email' => 'pl-' . wp_generate_password( 5, false ) . '@example.test', 'user_pass' => wp_generate_password(), 'role' => 'gsm_lab_manager' ) );
 

@@ -98,7 +98,7 @@ const setUrl = (u) => { wp('option', 'update', 'home', u); wp('option', 'update'
     await browser.close();
     setUrl(original);
     // The failed attempt above counted against the login limiter.
-    try { wp('eval', 'global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'_transient%gsm_login_%\'");'); } catch (e) { /* ignore */ }
+    try { wp('eval', 'global $wpdb; $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE \'gsm_ct_%\'");'); } catch (e) { /* ignore */ }
   }
   console.log(fail ? fail + ' failed' : 'all passed');
   process.exit(fail ? 1 : 0);

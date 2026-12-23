@@ -56,7 +56,7 @@ $admin  = (int) $admins[0];
 $before = get_option( GSM_Captcha::OPTION, null );
 delete_option( GSM_Captcha::OPTION );
 $clear  = function () {
-	delete_transient( 'gsm_login_' . md5( GSM_Auth::client_ip() ) );
+	GSM_Auth::login_reset();
 	delete_transient( 'gsm_captcha_logged' );
 };
 $login = function ( $extra = array() ) use ( $rest, $tag, $pass, $clear ) {

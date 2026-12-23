@@ -39,8 +39,8 @@ $b64     = array( 'GSM_Passkeys', 'b64u' );
 $ORIGIN  = 'https://gas.example.test';
 $RP      = 'gas.example.test';
 $clear   = function () {
-	delete_transient( 'gsm_login_' . md5( GSM_Auth::client_ip() ) );
-	delete_transient( 'gsm_rl_' . md5( 'passkey-options|' . GSM_Rate_Limit::client_ip() ) );
+	GSM_Auth::login_reset();
+	GSM_Rate_Limit::clear( GSM_Rate_Limit::bucket( 'passkey-options' ) );
 };
 
 /** A software authenticator. */

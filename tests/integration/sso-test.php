@@ -176,6 +176,19 @@ try {
 	// --- Who may enter ---------------------------------------------------------------------------
 	$r = $round( function ( $c ) { $c['preferred_username'] = 'someone@outside.example.org'; $c['oid'] = '12345678-aaaa-4bbb-8ccc-000000000001'; return $c; } );
 	$t( 'domain not on the list', 'gsm_sso_domain' === $code( $r ) );
+	// A WordPress administrator with a matching address: refused unless allowed.
+	$wa = wp_insert_user( array( 'user_login' => 'ssoadm-' . $tag, 'user_email' => 'ssoadm-' . $tag . '@corp.example.test', 'user_pass' => wp_generate_password(), 'role' => 'administrator' ) );
+	$made[] = $wa;
+	$as_admin = function ( $c ) use ( $tag ) { $c['preferred_username'] = 'ssoadm-' . $tag . '@corp.example.test'; $c['oid'] = '12345678-aaaa-4bbb-8ccc-0000000000ad'; return $c; };
+	$r = $round( $as_admin );
+	$t( 'WordPress administrator: refused by default, and not linked', 'gsm_sso_admin' === $code( $r ) && '' === (string) get_user_meta( $wa, GSM_SSO::META_OID, true ), (string) $code( $r ) );
+	$cfg_now = get_option( GSM_SSO::OPTION );
+	update_option( GSM_SSO::OPTION, array_merge( $cfg_now, array( 'allow_admins' => true ) ), false );
+	$r = $round( $as_admin );
+	$t( 'WordPress administrator: allowed once the setting is on', $r instanceof WP_User && (int) $r->ID === (int) $wa );
+	update_option( GSM_SSO::OPTION, $cfg_now, false );
+	$r = $round( $as_admin );
+	$t( 'turning the setting off again refuses an already linked administrator', 'gsm_sso_admin' === $code( $r ) );
 	$r = $round( function ( $c ) use ( $tag ) { $c['preferred_username'] = 'new-' . $tag . '@corp.example.test'; $c['oid'] = '12345678-aaaa-4bbb-8ccc-000000000002'; return $c; } );
 	$t( 'no matching user and auto-create off: refused, nothing created', 'gsm_sso_nouser' === $code( $r ) && ! email_exists( 'new-' . $tag . '@corp.example.test' ) );
 	$r = $round( function ( $c ) { $c['oid'] = '12345678-aaaa-4bbb-8ccc-000000000003'; return $c; } );

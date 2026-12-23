@@ -86,6 +86,14 @@ const PASS = process.env.PASS;
   check('no JavaScript errors', errors.length === 0 && perr.length === 0, errors.concat(perr).join(' | '));
 
   await page.evaluate(async (m) => { await GSM.api('/faults/' + m.fault, { method: 'DELETE' }).catch(() => null); await GSM.api('/inspections/' + m.insp, { method: 'DELETE' }).catch(() => null); await GSM.api('/equipment/' + m.eq, { method: 'DELETE' }).catch(() => null); }, made);
+  // ---- 2.24.2: open items ------------------------------------------------
+  await page.evaluate(() => GSM.navigate('/security'));
+  await page.waitForSelector('#tf-ip', { timeout: 10000 });
+  check('security screen shows the address the server sees', /\d+\.\d+\.\d+\.\d+|:/.test(await page.textContent('#tf-ip bdi')) && /GSM_TRUSTED_PROXIES/.test(await page.textContent('#tf-ip')));
+  await page.evaluate(() => GSM.navigate('/admin'));
+  await page.waitForSelector('#sso-admins', { timeout: 10000 });
+  check('SSO: "allow WordPress administrators" is off by default and has a description', !(await page.isChecked('#sso-admins')) && (await page.getAttribute('#sso-admins', 'aria-describedby')) === 'sso-admins-help' && await page.locator('#sso-admins-help').count() === 1);
+
   await browser.close();
   console.log(fail === 0 ? 'all passed' : fail + ' FAILED');
   process.exit(fail === 0 ? 0 : 1);

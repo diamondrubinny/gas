@@ -89,6 +89,7 @@ class GSM_Legacy {
 			'auto'         => $c['auto'],
 			'next_run'     => $next ? wp_date( 'Y-m-d H:i', $next ) : '',
 			'last'         => is_array( $last ) ? $last : null,
+			'running'      => (bool) get_transient( self::LOCK ),
 		);
 	}
 
@@ -528,7 +529,40 @@ class GSM_Legacy {
 	// ------------------------------------------------------------------
 
 	/**
-	 * Common date formats to Y-m-d (else '').
+	 * A log time in any of the old system's formats, as a Unix timestamp.
+	 *
+	 * @param string $v Value.
+	 * @return int|false
+	 */
+	public static function parse_time( $v ) {
+		$v = trim( (string) $v );
+		if ( '' === $v ) {
+			return false;
+		}
+		// Unix time: seconds (10 digits) or milliseconds (13 digits).
+		if ( preg_match( '/^\d{10}$/', $v ) ) {
+			return (int) $v;
+		}
+		if ( preg_match( '/^\d{13}$/', $v ) ) {
+			return (int) floor( (int) $v / 1000 );
+		}
+		// Day first (Israeli format): 02/01/2026 is 2 January, not 1 February
+		// as strtotime() would read it.
+		if ( preg_match( '/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/', $v, $m ) ) {
+			if ( ! checkdate( (int) $m[2], (int) $m[1], (int) $m[3] ) ) {
+				return false;
+			}
+			$tz = function_exists( 'wp_timezone' ) ? wp_timezone() : new DateTimeZone( 'UTC' );
+			$dt = new DateTimeImmutable( sprintf( '%04d-%02d-%02d %02d:%02d:%02d', $m[3], $m[2], $m[1], isset( $m[4] ) ? $m[4] : 0, isset( $m[5] ) ? $m[5] : 0, isset( $m[6] ) ? $m[6] : 0 ), $tz );
+			return $dt->getTimestamp();
+		}
+		$ts = strtotime( $v );
+		// Anything before 2000 is a misread value, not a real log time.
+		return ( $ts && $ts > 946684800 ) ? $ts : false;
+	}
+
+	/**
+	 * A date in any of the old system's formats, as Y-m-d ('' when invalid).
 	 *
 	 * @param string $v Value.
 	 * @return string
@@ -845,7 +879,7 @@ class GSM_Legacy {
 		$res   = array( 'new' => 0, 'duplicates' => 0, 'too_old' => 0, 'invalid' => 0 );
 		$cut_s = array();
 		foreach ( $rows as $r ) {
-			$ts = isset( $r['created_at'] ) ? strtotime( $r['created_at'] ) : false;
+			$ts = isset( $r['created_at'] ) ? self::parse_time( $r['created_at'] ) : false;
 			if ( ! $ts ) {
 				$res['invalid']++;
 				continue;
@@ -930,6 +964,11 @@ class GSM_Legacy {
 		set_transient( self::LOCK, 1, 15 * MINUTE_IN_SECONDS );
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+		// A gateway may close the connection before a long pull ends. Finish
+		// the work anyway: a half-applied pull is worse than a late answer.
+		if ( $apply && function_exists( 'ignore_user_abort' ) ) {
+			ignore_user_abort( true );
 		}
 		try {
 			$out = self::run_locked( $apply, $sets, $mode );
@@ -1038,7 +1077,8 @@ class GSM_Legacy {
 		// Safety net first.
 		$snap = GSM_Restore_Service::snapshot( 'לפני משיכה מהאתר הישן', 'auto' === $mode ? 'auto' : 'manual' );
 		if ( is_wp_error( $snap ) || empty( $snap['id'] ) ) {
-			return new WP_Error( 'gsm_legacy_snapshot', __( 'לא ניתן היה ליצור נקודת שחזור, ולכן המשיכה בוטלה. שום דבר לא השתנה.', 'gas-safety-manager' ), array( 'status' => 500 ) );
+			$why = ( is_array( $snap ) && ! empty( $snap['error'] ) ) ? ' ' . $snap['error'] : '';
+			return new WP_Error( 'gsm_legacy_snapshot', __( 'לא ניתן היה ליצור נקודת שחזור, ולכן המשיכה בוטלה. שום דבר לא השתנה.', 'gas-safety-manager' ) . $why, array( 'status' => 500 ) );
 		}
 
 		$payload = array(

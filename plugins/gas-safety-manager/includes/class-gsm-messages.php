@@ -47,12 +47,11 @@ class GSM_Messages {
 	 * @return bool True when allowed (and counted).
 	 */
 	public static function rate_ok( $uid ) {
-		$k = 'gsm_msg_rate_' . (int) $uid;
-		$n = (int) get_transient( $k );
-		if ( $n >= self::RATE_PER_HR ) {
+		$k = 'msg|' . (int) $uid;
+		if ( GSM_Rate_Limit::bump( $k, HOUR_IN_SECONDS ) > self::RATE_PER_HR ) {
+			GSM_Rate_Limit::drop( $k, HOUR_IN_SECONDS );
 			return false;
 		}
-		set_transient( $k, $n + 1, HOUR_IN_SECONDS );
 		return true;
 	}
 

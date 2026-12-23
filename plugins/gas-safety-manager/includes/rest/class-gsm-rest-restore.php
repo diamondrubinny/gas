@@ -95,7 +95,7 @@ class GSM_REST_Restore {
 		}
 		$res = GSM_Restore_Service::snapshot( $label, 'manual' );
 		if ( empty( $res['id'] ) ) {
-			return new WP_Error( 'gsm_rp_save', __( 'שמירת נקודת השחזור נכשלה (ייתכן שהנתונים גדולים מדי עבור מסד הנתונים).', 'gas-safety-manager' ), array( 'status' => 500 ) );
+			return new WP_Error( 'gsm_rp_save', ! empty( $res['error'] ) ? $res['error'] : __( 'שמירת נקודת השחזור נכשלה (ייתכן שהנתונים גדולים מדי עבור מסד הנתונים).', 'gas-safety-manager' ), array( 'status' => 500 ) );
 		}
 		return rest_ensure_response( $res );
 	}

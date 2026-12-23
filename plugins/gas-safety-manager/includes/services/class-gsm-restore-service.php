@@ -106,6 +106,24 @@ class GSM_Restore_Service {
 		$user   = function_exists( 'wp_get_current_user' ) ? wp_get_current_user() : null;
 		$actor  = ( $user && $user->ID ) ? ( $user->display_name ? $user->display_name : $user->user_login ) : 'system';
 
+		// MySQL refuses a statement larger than max_allowed_packet. Check
+		// first, so the reason is stated instead of a bare failure.
+		$payload = (string) wp_json_encode( $snap );
+		$hide    = $wpdb->suppress_errors( true ); // Not every database has this setting.
+		$limit   = (int) $wpdb->get_var( 'SELECT @@max_allowed_packet' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->suppress_errors( $hide );
+		if ( $limit > 0 && strlen( $payload ) > 0.9 * $limit ) {
+			return array(
+				'id'     => 0,
+				'counts' => $counts,
+				'error'  => sprintf(
+					/* translators: 1: snapshot size in MB, 2: server limit in MB */
+					__( 'נקודת השחזור (%1$s MB) גדולה מהמותר במסד הנתונים (max_allowed_packet = %2$s MB). יש להגדיל את max_allowed_packet בהגדרות MySQL.', 'gas-safety-manager' ),
+					number_format( strlen( $payload ) / 1048576, 1 ),
+					number_format( $limit / 1048576, 1 )
+				),
+			);
+		}
 		$ok = $wpdb->insert(
 			self::table(),
 			array(
@@ -114,7 +132,7 @@ class GSM_Restore_Service {
 				'label'       => mb_substr( (string) $label, 0, 255 ),
 				'kind'        => substr( (string) $kind, 0, 20 ),
 				'counts_json' => wp_json_encode( $counts ),
-				'payload'     => wp_json_encode( $snap ),
+				'payload'     => $payload,
 			),
 			array( '%s', '%s', '%s', '%s', '%s', '%s' )
 		);

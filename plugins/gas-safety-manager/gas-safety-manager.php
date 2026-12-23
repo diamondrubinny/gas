@@ -3,7 +3,7 @@
  * Plugin Name:       Gas Safety Manager
  * Plugin URI:        https://safety-tech.dev
  * Description:       Gas systems maintenance management for the Technion Safety Unit. Manages equipment, inspections, faults, and QR codes. Full replacement for the Monday.com backend with native WordPress storage, including a batch QR sticker generator.
- * Version:           2.24.1
+ * Version:           2.24.2
  * Requires at least: 6.4
  * Requires PHP:      8.2
  * Author:            Diamond Rubinny
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-define( 'GSM_VERSION', '2.24.1' );
+define( 'GSM_VERSION', '2.24.2' );
 define( 'GSM_DB_VERSION', '10' );
 define( 'GSM_PLUGIN_FILE', __FILE__ );
 define( 'GSM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
@@ -181,8 +181,9 @@ add_filter( 'authenticate', array( 'GSM_Auth', 'block_inactive_login' ), 30 );
 add_filter( 'authenticate', array( 'GSM_2FA', 'check_login' ), 40, 3 );
 add_action( 'login_form', array( 'GSM_2FA', 'login_field' ) );
 // The same failed-login limit on wp-login.php and XML-RPC as in the app.
+add_filter( 'authenticate', array( 'GSM_Auth', 'attempt_begin' ), 1, 3 );
 add_filter( 'authenticate', array( 'GSM_Auth', 'limit_login' ), 100, 3 );
-add_action( 'wp_login_failed', array( 'GSM_Auth', 'count_failed_login' ), 10, 2 );
+add_action( GSM_Retention::CRON, array( 'GSM_Rate_Limit', 'sweep' ) );
 add_filter( 'wp_is_application_passwords_available_for_user', array( 'GSM_2FA', 'app_passwords' ), 10, 2 );
 add_filter( 'gsm_csp_directives', array( 'GSM_Chat', 'csp' ) );
 // reCAPTCHA (optional, off by default): loader + CSP allowance only where used.

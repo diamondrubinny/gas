@@ -34,7 +34,7 @@ $call = static function ( $method, $route, $body = null, $query = array() ) {
 	return array( $res->get_status(), $res->get_data() );
 };
 $clear_limits = static function () use ( $wpdb ) {
-	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient%gsm\_%'" );
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE '\_transient%gsm\_%' OR option_name LIKE 'gsm\_ct\_%'" );
 	wp_cache_flush();
 };
 $clear_limits();
@@ -145,17 +145,16 @@ for ( $i = 0; $i < 7; $i++ ) {
 	$call( 'POST', '/auth/passkey', array() );
 	$call( 'POST', '/auth/passkey', array( 'token' => str_repeat( 'a', 32 ), 'id' => 'x' ) );
 }
-$t( 'passkey login without a server challenge does not count as a failure', 0 === (int) get_transient( GSM_Auth::login_key() ), (string) get_transient( GSM_Auth::login_key() ) );
+$t( 'passkey login without a server challenge does not count as a failure', 0 === GSM_Auth::login_fails(), (string) GSM_Auth::login_fails() );
 GSM_SSO::complete( 'code', str_repeat( '0', 32 ), '' );
 $t( 'SSO callback without a matching state is not a counted failure', false === GSM_SSO::$state_ok );
 
 // ---- wp-login.php / XML-RPC share the limit --------------------------------
 $clear_limits();
-GSM_Auth::$app_login = false;
 for ( $i = 0; $i < 5; $i++ ) {
 	wp_authenticate( 'admin', 'wrong-' . $i );
 }
-$t( 'core login failures are counted', 5 === (int) get_transient( GSM_Auth::login_key() ), (string) get_transient( GSM_Auth::login_key() ) );
+$t( 'core login failures are counted', 5 === GSM_Auth::login_fails(), (string) GSM_Auth::login_fails() );
 $res = wp_authenticate( 'admin', 'still-wrong' );
 $t( 'core login is refused once over the limit', is_wp_error( $res ) && 'gsm_login_locked' === $res->get_error_code(), is_wp_error( $res ) ? $res->get_error_code() : 'user' );
 $clear_limits();

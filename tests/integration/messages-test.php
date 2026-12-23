@@ -81,9 +81,12 @@ try {
 	$t( 'author sees the new status', 1 === count( $own ) && 'in_progress' === $own[0]['status'] && true === $own[0]['mine'] );
 
 	// --- Rate limit -------------------------------------------------------------
-	set_transient( 'gsm_msg_rate_' . $b, GSM_Messages::RATE_PER_HR, HOUR_IN_SECONDS );
+	GSM_Rate_Limit::clear( 'msg|' . $b );
+	for ( $i = 0; $i < GSM_Messages::RATE_PER_HR; $i++ ) {
+		GSM_Rate_Limit::bump( 'msg|' . $b, HOUR_IN_SECONDS );
+	}
 	$t( 'rate limit (429)', 429 === $rest( 'POST', '/gas/v1/field-messages', array( 'text' => 'x' ) )->get_status() );
-	delete_transient( 'gsm_msg_rate_' . $b );
+	GSM_Rate_Limit::clear( 'msg|' . $b );
 
 	// --- Privacy: the author's name is found and anonymized ---------------------
 	wp_set_current_user( $admin );

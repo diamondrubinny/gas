@@ -109,6 +109,36 @@ const PULL = {
   check('pull summary: 0 axe violations', ax2.violations.length === 0, ax2.violations.map((v) => v.id + ':' + v.nodes[0].target.join(' ')).join(', '));
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 
+  // A gateway closes the long request (504) while the pull keeps running:
+  // the screen follows the status and reports the end instead of an error.
+  await page.route('**/gas/v1/legacy/check*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CHECK) }));
+  await page.route('**/legacy%2Fcheck*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(CHECK) }));
+  await page.click('#lg-check');
+  await page.waitForFunction(() => !document.getElementById('lg-pull').disabled, null, { timeout: 15000 });
+  const cut = (r) => r.fulfill({ status: 504, contentType: 'text/html', body: '<html>504 Gateway Time-out</html>' });
+  await page.route('**/gas/v1/legacy/pull*', cut);
+  await page.route('**/legacy%2Fpull*', cut);
+  let polls = 0;
+  await page.route((u) => /\/gas\/v1\/legacy(\?|$)/.test(u.pathname + u.search) || /rest_route=%2Fgas%2Fv1%2Flegacy(&|$)/.test(u.search), async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback();
+    const resp = await r.fetch();
+    const j = await resp.json();
+    polls++;
+    j.running = polls < 2;
+    if (!j.running) j.last = Object.assign({}, j.last || {}, { at: '2099-01-01 00:00:00', ok: true, mode: 'manual' });
+    return r.fulfill({ response: resp, json: j });
+  });
+  page.once('dialog', (d) => d.accept());
+  await page.click('#lg-pull');
+  await page.waitForFunction(() => /ממשיכה בשרת/.test(document.getElementById('lg-st').textContent), null, { timeout: 15000 });
+  check('gateway timeout: the screen says the pull continues on the server', true);
+  await page.waitForFunction(() => /המשיכה הסתיימה בשרת/.test(document.getElementById('lg-result').textContent), null, { timeout: 30000 });
+  check('gateway timeout: the end is reported, not an error', await page.locator('#lg-result .gs-error').count() === 0 && polls >= 2, 'polls=' + polls);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.evaluate(() => GSM.navigate('/dashboard'));
+  await page.evaluate(() => GSM.navigate('/legacy'));
+  await page.waitForSelector('#lg-save');
+
   // Disconnect.
   page.once('dialog', (d) => d.accept());
   await page.click('#lg-clear');

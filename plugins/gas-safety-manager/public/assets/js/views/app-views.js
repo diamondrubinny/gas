@@ -1038,6 +1038,8 @@
         '<div class="gs-field"><label class="gs-label" for="sso-domains">דומיינים מותרים (מופרדים בפסיק; ריק = כל חשבון בדייר)</label><input class="gs-input" id="sso-domains" dir="ltr" value="' + esc((d.domains || []).join(', ')) + '" placeholder="technion.ac.il" style="max-width:420px"></div>' +
         '<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="sso-auto"' + (d.auto_create ? ' checked' : '') + ' aria-describedby="sso-auto-help"><span><b>צור חשבון אוטומטית למי שנכנס בפעם הראשונה</b>' +
         '<span id="sso-auto-help" style="display:block;color:var(--gs-muted);font-size:12.5px">כבוי (מומלץ): רק מי שכבר הוגדר כמשתמש במערכת, עם אותו אימייל, יכול להיכנס. דלוק: כל בעל חשבון בדומיינים המותרים מקבל חשבון עם התפקיד שלמטה. מחייב רשימת דומיינים.</span></span></label>' +
+        '<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="sso-admins"' + (d.allow_admins ? ' checked' : '') + ' aria-describedby="sso-admins-help"><span><b>אפשר כניסה ארגונית גם למנהלי WordPress</b>' +
+        '<span id="sso-admins-help" style="display:block;color:var(--gs-muted);font-size:12.5px">כבוי (מומלץ): חשבון מנהל WordPress נכנס רק עם סיסמה. דלוק: מי ששולט בשמות המשתמשים ב-Entra יכול להיכנס כמנהל האתר שהאימייל שלו זהה.</span></span></label>' +
         '<div class="gs-field"><label class="gs-label" for="sso-role">תפקיד לחשבון שנוצר אוטומטית</label><select class="gs-input" id="sso-role" style="max-width:220px">' +
         Object.keys(ROLES).map(function (k) { return '<option value="' + k + '"' + (d.default_role === k ? ' selected' : '') + '>' + esc(ROLES[k]) + '</option>'; }).join('') + '</select></div>' +
         '<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="sso-enabled"' + (d.enabled ? ' checked' : '') + '><span><b>כניסה ארגונית פעילה</b></span></label>' +
@@ -1053,7 +1055,7 @@
       }
       document.getElementById('sso-save').addEventListener('click', function () {
         var body = { tenant: document.getElementById('sso-tenant').value.trim(), client_id: document.getElementById('sso-client').value.trim(),
-          domains: document.getElementById('sso-domains').value, auto_create: document.getElementById('sso-auto').checked,
+          domains: document.getElementById('sso-domains').value, auto_create: document.getElementById('sso-auto').checked, allow_admins: document.getElementById('sso-admins').checked,
           default_role: document.getElementById('sso-role').value, enabled: document.getElementById('sso-enabled').checked };
         var sec = document.getElementById('sso-secret').value.trim();
         if (sec) body.secret = sec;
@@ -2695,7 +2697,8 @@
         policy = '<div class="gs-card" style="max-width:720px;margin-top:16px"><h3 class="gs-card__title">מדיניות למנהלים</h3>' +
           '<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="tf-policy"' + (s.require_managers ? ' checked' : '') + ' aria-describedby="tf-policy-help"><span><b>חובת אימות דו-שלבי לכל המנהלים</b>' +
           '<span id="tf-policy-help" style="display:block;color:var(--gs-muted);font-size:12.5px">מנהל שעוד לא הפעיל יופנה למסך הזה אחרי הכניסה, ופעולות ניהול ייחסמו עד שיסיים. אפשר להפעיל את החובה רק אחרי שהפעלתם בעצמכם.</span></span></label>' +
-          '<div id="tf-policy-st" role="status" aria-live="polite" style="margin-top:6px;color:var(--gs-muted)"></div></div>';
+          '<div id="tf-policy-st" role="status" aria-live="polite" style="margin-top:6px;color:var(--gs-muted)"></div>' +
+          (s.client_ip ? '<p id="tf-ip" style="margin:12px 0 0;font-size:12.5px;color:var(--gs-muted)">הכתובת שהשרת רואה עבורכם: <bdi dir="ltr"><b>' + esc(s.client_ip) + '</b></bdi>. מגבלת ניסיונות הכניסה נספרת לפי כתובת. אם זו אינה כתובת ה-IP שלכם אלא של שרת ביניים (proxy / CDN), כל המשתמשים חולקים מונה אחד' + (s.proxy_trusted ? ' — בדקו את ההגדרה GSM_TRUSTED_PROXIES.' : ', ויש להגדיר את GSM_TRUSTED_PROXIES בקובץ wp-config.php.') + '</p>' : '') + '</div>';
       }
 
       var more = '<div class="gs-card" style="max-width:720px;margin-top:16px"><h3 class="gs-card__title">שכבות נוספות</h3>' +
@@ -2972,7 +2975,9 @@
         '<p style="font-size:13px;color:var(--gs-muted)">לפני המשיכה נוצרה נקודת שחזור #' + esc(d.restore_point) + '. אפשר לחזור אליה במסך <a href="#/restorepts">נקודות שחזור</a>.</p></div>';
     }
 
+    var cfgNow = null;
     function draw(cfg) {
+      cfgNow = cfg;
       main.innerHTML =
         '<div class="gs-toolbar"><h2 class="gs-h2">משיכה מהאתר הישן</h2></div>' +
         '<p style="color:var(--gs-muted);font-size:13px;margin-top:-6px">משיכת ציוד, תקלות, ביקורות ויומן בקרה מהמערכת הקודמת (<bdi dir="ltr">safety-qr-app</bdi>) דרך ממשק ה-BI שלה, לקריאה בלבד. ' +
@@ -3043,6 +3048,7 @@
         if (!checkedOk) return;
         if (!confirm('למשוך עכשיו את הנתונים מהאתר הישן? רשומות קיימות יעודכנו לפי האתר הישן. לפני כן תיווצר נקודת שחזור.')) return;
         var btn = this, st = document.getElementById('lg-st'); btn.disabled = true; st.textContent = 'מושך… (עשוי לקחת כמה דקות)';
+        var startedLast = (cfgNow && cfgNow.last && cfgNow.last.at) || '';
         document.getElementById('lg-check').disabled = true;
         api('/legacy/pull', { method: 'POST', body: { sets: selected() } }).then(function (d) {
           st.textContent = '';
@@ -3052,8 +3058,29 @@
             document.getElementById('lg-done').focus();
           });
         }).catch(function (e) {
-          st.textContent = ''; document.getElementById('lg-check').disabled = false;
-          document.getElementById('lg-result').innerHTML = '<div class="gs-error" role="alert" style="margin-top:12px">' + esc(e.message || e) + '</div>';
+          // A gateway in front of the server may close a long request while
+          // the pull keeps running. Then follow it until it finishes.
+          var tries = 0;
+          var fail = function (msg) {
+            st.textContent = ''; document.getElementById('lg-check').disabled = false;
+            document.getElementById('lg-result').innerHTML = '<div class="gs-error" role="alert" style="margin-top:12px">' + esc(msg) + '</div>';
+          };
+          var follow = function () {
+            api('/legacy').then(function (nc) {
+              if (nc.running && tries++ < 180) {
+                st.textContent = 'החיבור נסגר, אבל המשיכה ממשיכה בשרת. ממתין לסיום…';
+                setTimeout(follow, 5000); return;
+              }
+              if (tries > 0 && nc.last && nc.last.at !== startedLast) {
+                st.textContent = ''; draw(nc);
+                document.getElementById('lg-result').innerHTML = '<div class="gs-card" role="status" style="margin-top:12px">' +
+                  (nc.last.ok ? '✓ המשיכה הסתיימה בשרת. הסיכום מופיע תחת "משיכה אחרונה".' : '✗ המשיכה הסתיימה בשגיאה: ' + esc(nc.last.error || '')) + '</div>';
+                return;
+              }
+              fail(e.message || e);
+            }).catch(function () { if (tries++ < 180) { setTimeout(follow, 5000); } else { fail(e.message || e); } });
+          };
+          follow();
         });
       });
     }
